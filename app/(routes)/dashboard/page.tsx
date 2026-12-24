@@ -7,6 +7,7 @@ import {
   listSaved,
   listSavedSearches,
   listAlertsForUser,
+  listNotifications,
   mySubscription,
 } from '@/lib/db';
 import { emailConfigured } from '@/lib/email';
@@ -30,6 +31,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const saved = listSaved(user.id);
   const savedSearches = listSavedSearches(user.id);
   const alerts = listAlertsForUser(user.id, 10);
+  const notices = listNotifications(user.id, 10);
   const subscription = mySubscription(user.id);
   const unread = inquiries.filter((i) => i.status === 'new').length;
 
@@ -143,6 +145,21 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </div>
         )}
       </section>
+
+      {notices.length > 0 && (
+        <section>
+          <h2 className="text-2xl font-bold mb-4">Recent notices</h2>
+          <div className="space-y-2">
+            {notices.map((notice: any) => (
+              <div key={notice.id} className="rounded-lg border p-3">
+                <p className="font-medium">{notice.subject}</p>
+                <p className="text-sm text-gray-600 whitespace-pre-line">{notice.body}</p>
+                <p className="text-xs text-gray-400 mt-1">{notice.created_at} · {notice.kind}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {saved.length > 0 && (
         <section>

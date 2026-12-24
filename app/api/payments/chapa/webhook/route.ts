@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { getPaymentByRef, completePayment, markPaymentFailed } from '@/lib/db';
+import { getPaymentByRef, completePayment, markPaymentFailed, findUserById, getPlan } from '@/lib/db';
 import { verifyPayment, webhookIsValid } from '@/lib/chapa';
+import { notifyUser } from '@/lib/notify';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,6 +32,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ received: true });
   }
 
-  completePayment(txRef, result.reference);
+  const done = completePayment(txRef, result.reference);
+  if (done.ok && done.payment) {
+    const plan = getPlan(String(done.payment.plan_code || ''));
+    void notifyUser(String(done.payment.user_id), {
+      kind: 'payment',
+      subject: 'Payment received',
+      text: `Your payment of ${done.payment.amount} ETB${plan ? ' for the ' + plan.name + ' plan' : ''} was received.`,
+    }).catch(() => {});
+  }
   return NextResponse.json({ received: true });
 }

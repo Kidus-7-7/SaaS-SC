@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { getPaymentByRef, completePayment, markPaymentFailed } from '@/lib/db';
+import { getPaymentByRef, completePayment, markPaymentFailed, findUserById } from '@/lib/db';
 import { verifyPayment, chapaConfigured } from '@/lib/chapa';
+import { notifyUser } from '@/lib/notify';
+import { getPlan } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,5 +29,14 @@ export async function GET(request: Request) {
   }
 
   const done = completePayment(txRef, result.reference);
+  if (done.ok && done.payment) {
+    const user = findUserById(String(done.payment.user_id));
+    const plan = getPlan(String(done.payment.plan_code || ''));
+    void notifyUser(String(done.payment.user_id), {
+      kind: 'payment',
+      subject: 'Payment received',
+      text: `Thank you${user ? ', ' + user.full_name : ''}. Your payment of ${done.payment.amount} ETB${plan ? ' for the ' + plan.name + ' plan' : ''} was received.`,
+    }).catch(() => {});
+  }
   return back(done.ok ? 'success' : 'failed');
 }

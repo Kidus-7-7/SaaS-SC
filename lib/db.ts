@@ -202,6 +202,15 @@ function migrate(db: DatabaseSync) {
       emailed_at TEXT,
       UNIQUE (saved_search_id, property_id)
     );
+
+    CREATE TABLE IF NOT EXISTS notifications (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      body TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   // Added for Chapa payments: plan bought and the provider reference after verification.
@@ -968,4 +977,22 @@ export function recentlyAvailableProperties(days = 30) {
     SELECT id FROM properties
     WHERE status = 'available' AND created_at >= datetime('now', ?)
     ORDER BY created_at DESC`).all(`-${days} days`) as Row[];
+}
+
+/* ------------------------------------------------------------------ */
+/* Notices                                                              */
+/* ------------------------------------------------------------------ */
+
+export function createNotification(input: { userId: string; kind: string; subject: string; body: string }) {
+  const db = getDb();
+  const id = randomUUID();
+  db.prepare('INSERT INTO notifications (id, user_id, kind, subject, body) VALUES (?,?,?,?,?)')
+    .run(id, input.userId, input.kind, input.subject, input.body);
+  return id;
+}
+
+export function listNotifications(userId: string, limit = 20) {
+  return getDb()
+    .prepare('SELECT id, kind, subject, body, created_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT ?')
+    .all(userId, limit) as Row[];
 }

@@ -274,6 +274,26 @@ async function main() {
     return `admin run checked ${admin.json.checked} listings`;
   });
 
+  await check('Listing notices need a login', async () => {
+    const res = await visit('/api/notifications');
+    expect(res.status === 401, `returned ${res.status}`);
+    return '401 as expected';
+  });
+
+  await check('An inquiry creates a notice', async () => {
+    expect(jars.buyer, 'the buyer has no login');
+    // Find a listing to ask about.
+    const list = await visit('/api/properties');
+    const property = (list.json?.properties ?? [])[0];
+    expect(property?.id, 'no listing to inquire about');
+    const res = await visit('/api/inquiries', jsonPost({ property_id: property.id, message: 'QA notice test', kind: 'contact' }, jars.buyer));
+    expect(res.status === 200, `inquiry returned ${res.status}`);
+    const notices = await visit('/api/notifications', { jar: jars.buyer });
+    expect(notices.status === 200, `notices returned ${notices.status}`);
+    expect((notices.json ?? []).some((n) => n.kind === 'inquiry'), 'no inquiry notice was recorded');
+    return 'notice recorded';
+  });
+
   await check('Publishing a listing needs a login', async () => {
     const form = new FormData();
     form.set('title', 'QA test');

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { addMessage, canAccessInquiry } from '@/lib/db';
+import { addMessage, canAccessInquiry, getInquiry } from '@/lib/db';
+import { notifyUser } from '@/lib/notify';
 
 export async function POST(request: Request) {
   const user = await getSessionUser();
@@ -14,5 +15,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'You cannot reply to this conversation.' }, { status: 403 });
   }
   addMessage(inquiryId, user.id, text);
+
+  // Tell everyone else in the thread that a new reply arrived.
+  const inquiry = getInquiry(inquiryId);
+  if (inquiry) {
+    const recipients = [inquiry.buyer_id, inquiry.agent_id, inquiry.owner_id]
+      .filter((id: any) => id && id !== user.id);
+    for (const rid of recipients) {
+      void notifyUser(String(rid), {
+        kind: 'message',
+        subject: `New reply on ${inquiry.property_title || 'your conversation'}`,
+        text: `${user.full_name}: ${text}`,
+      }).catch(() => {});
+    }
+  }
+
   return NextResponse.json({ ok: true });
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { createInquiry, getProperty } from '@/lib/db';
+import { notifyUser } from '@/lib/notify';
 
 export async function POST(request: Request) {
   try {
@@ -29,6 +30,34 @@ export async function POST(request: Request) {
       kind: body.kind === 'tour' ? 'tour' : 'contact',
       preferred_date: body.preferred_date || undefined,
     });
+
+    // Tell the agent (or the owner) about the new lead.
+    const recipient = property.agent_id || property.owner_id;
+    if (recipient) {
+      const kind = body.kind === 'tour' ? 'viewing request' : 'question';
+      void notifyUser(recipient, {
+        kind: 'inquiry',
+        subject: `New ${kind} for ${property.title}`,
+        text: [
+          `${name} sent a ${kind} about "${property.title}".`,
+          '',
+          message,
+          '',
+          body.preferred_date ? `Preferred date: ${body.preferred_date}` : '',
+          email ? `Reply to: ${email}` : '',
+          String(body.phone || '').trim() ? `Phone: ${String(body.phone).trim()}` : '',
+        ].filter(Boolean).join('\n'),
+      }).catch(() => {});
+    }
+
+    // Confirm to the buyer that the message was sent.
+    if (user?.id) {
+      void notifyUser(user.id, {
+        kind: 'inquiry',
+        subject: `Your message about ${property.title} was sent`,
+        text: `We sent your ${body.kind === 'tour' ? 'viewing request' : 'question'} to the agent for "${property.title}". They will reply soon.`,
+      }).catch(() => {});
+    }
 
     return NextResponse.json({ id, ok: true });
   } catch (error) {

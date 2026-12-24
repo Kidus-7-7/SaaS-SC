@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { setPropertyStatus, setAdStatus, getProperty, adminOverview, deleteProperty } from '@/lib/db';
+import { setPropertyStatus, setAdStatus, getProperty, adminOverview, deleteProperty, findUserById } from '@/lib/db';
 import { alertMatchingSearches } from '@/lib/alerts';
+import { notifyUser } from '@/lib/notify';
 
 export async function GET() {
   const user = await getSessionUser();
@@ -17,11 +18,25 @@ export async function POST(request: Request) {
   const action = String(body.action || '');
   const id = String(body.id || '');
 
-  if (action === 'approve_listing' || action === 'reject_listing') {
-    if (!getProperty(id)) return NextResponse.json({ error: 'Property not found.' }, { status: 404 });
-    setPropertyStatus(id, action === 'approve_listing' ? 'available' : 'rejected');
+      if (action === 'approve_listing' || action === 'reject_listing') {
+    const property = getProperty(id);
+    if (!property) return NextResponse.json({ error: 'Property not found.' }, { status: 404 });
+    const approved = action === 'approve_listing';
+    setPropertyStatus(id, approved ? 'available' : 'rejected');
+
+    // Tell the owner what happened.
+    if (property.owner_id) {
+      void notifyUser(String(property.owner_id), {
+        kind: 'listing_status',
+        subject: approved ? `Your listing is live: ${property.title}` : `Your listing was not approved: ${property.title}`,
+        text: approved
+          ? `"${property.title}" is now visible to buyers on Addis Balebet.`
+          : `"${property.title}" was not approved. Please review and resubmit.`,
+      }).catch(() => {});
+    }
+
     // A listing that just went live may match saved searches: tell those buyers.
-    if (action === 'approve_listing') {
+    if (approved) {
       const alerts = await alertMatchingSearches(id).catch(() => ({ matched: 0, sent: 0, emailReady: false }));
       return NextResponse.json({ ok: true, alerts });
     }
