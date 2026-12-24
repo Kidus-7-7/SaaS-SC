@@ -11,7 +11,7 @@
     "analyze": "python scripts/market_analysis.py"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.5.0"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",
