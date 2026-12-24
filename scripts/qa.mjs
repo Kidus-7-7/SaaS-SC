@@ -240,6 +240,40 @@ async function main() {
 
   // --- API rules -----------------------------------------------------------
   setGroup('API rules');
+  await check('Saving a search needs a login', async () => {
+    const res = await visit('/api/saved-searches', jsonPost({ filters: { sub_city: 'Bole' } }));
+    expect(res.status === 401, `returned ${res.status}`);
+    return '401 as expected';
+  });
+
+  await check('A saved search is kept and can be deleted', async () => {
+    expect(jars.buyer, 'the buyer has no login');
+    const created = await visit('/api/saved-searches', jsonPost({ filters: { sub_city: 'Bole', listing_type: 'buy' } }, jars.buyer));
+    expect(created.status === 201, `save returned ${created.status}`);
+    const id = created.json?.search?.id;
+    expect(id, 'the saved search has no id');
+    expect(created.json.search.alerts_on === true, 'email alerts are not on by default');
+
+    const list = await visit('/api/saved-searches', { jar: jars.buyer });
+    expect(list.status === 200, `list returned ${list.status}`);
+    expect((list.json?.searches ?? []).some((search) => search.id === id), 'the saved search is not in the list');
+
+    const removed = await visit(`/api/saved-searches?id=${id}`, { method: 'DELETE', jar: jars.buyer });
+    expect(removed.status === 200, `delete returned ${removed.status}`);
+    const after = await visit('/api/saved-searches', { jar: jars.buyer });
+    expect(!(after.json?.searches ?? []).some((search) => search.id === id), 'the saved search is still in the list');
+    return 'saved, listed and deleted';
+  });
+
+  await check('The alert run needs the secret or an admin', async () => {
+    const res = await visit('/api/cron/alerts');
+    expect(res.status === 403, `returned ${res.status}`);
+    const admin = await visit('/api/cron/alerts', { jar: jars.admin });
+    expect(admin.status === 200, `admin run returned ${admin.status}`);
+    expect(typeof admin.json?.matched === 'number', 'the run gives no match count');
+    return `admin run checked ${admin.json.checked} listings`;
+  });
+
   await check('Publishing a listing needs a login', async () => {
     const form = new FormData();
     form.set('title', 'QA test');

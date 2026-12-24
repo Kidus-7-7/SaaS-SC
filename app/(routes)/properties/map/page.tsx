@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { listProperties } from '@/lib/db';
+import { getSessionUser } from '@/lib/auth';
+import { SaveSearchButton } from '@/components/property/save-search-button';
 import { PropertyCard } from '@/components/property-card';
 import { PropertyMap } from '@/components/property/property-map';
 import { ADDIS_CENTER, SUB_CITY_CENTERS, coordsFor } from '@/lib/utils/geo';
@@ -61,6 +63,18 @@ export default async function MapSearchPage({
     if (sp[key]) filters[key] = String(sp[key]);
   }
 
+  // The same filters, in the shape a saved search stores.
+  const savedFilters: Record<string, string> = {};
+  if (sp.type === 'rent' || sp.type === 'buy') savedFilters.listing_type = sp.type;
+  for (const key of ['sub_city', 'property_type', 'min_price', 'max_price', 'bedrooms', 'q']) {
+    if (sp[key]) savedFilters[key] = String(sp[key]);
+  }
+  if (hasArea) {
+    for (const key of ['min_lat', 'max_lat', 'min_lng', 'max_lng']) savedFilters[key] = String(sp[key]);
+  }
+  const canSaveSearch = Object.keys(savedFilters).length > 0;
+  const user = await getSessionUser();
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <div className="flex flex-wrap items-end justify-between gap-4 mb-5">
@@ -71,12 +85,15 @@ export default async function MapSearchPage({
             {hasArea ? ' in the area you selected' : ' in Addis Ababa'}
           </p>
         </div>
-        <Link
-          href={`/properties/list/${sp.type === 'rent' ? 'rent' : 'buy'}?${new URLSearchParams(filters).toString()}`}
-          className="text-sm font-medium underline"
-        >
-          Back to the list
-        </Link>
+        <div className="flex flex-wrap items-center gap-4">
+          {canSaveSearch && <SaveSearchButton filters={savedFilters} loggedIn={Boolean(user)} />}
+          <Link
+            href={`/properties/list/${sp.type === 'rent' ? 'rent' : 'buy'}?${new URLSearchParams(filters).toString()}`}
+            className="text-sm font-medium underline"
+          >
+            Back to the list
+          </Link>
+        </div>
       </div>
 
       <form method="get" className="rounded-lg border bg-white p-4 mb-5 grid grid-cols-2 md:grid-cols-6 gap-3 items-end">

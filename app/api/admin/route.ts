@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { setPropertyStatus, setAdStatus, getProperty, adminOverview, deleteProperty } from '@/lib/db';
+import { alertMatchingSearches } from '@/lib/alerts';
 
 export async function GET() {
   const user = await getSessionUser();
@@ -19,6 +20,11 @@ export async function POST(request: Request) {
   if (action === 'approve_listing' || action === 'reject_listing') {
     if (!getProperty(id)) return NextResponse.json({ error: 'Property not found.' }, { status: 404 });
     setPropertyStatus(id, action === 'approve_listing' ? 'available' : 'rejected');
+    // A listing that just went live may match saved searches: tell those buyers.
+    if (action === 'approve_listing') {
+      const alerts = await alertMatchingSearches(id).catch(() => ({ matched: 0, sent: 0, emailReady: false }));
+      return NextResponse.json({ ok: true, alerts });
+    }
     return NextResponse.json({ ok: true });
   }
 

@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { listProperties } from '@/lib/db';
+import { getSessionUser } from '@/lib/auth';
+import { SaveSearchButton } from '@/components/property/save-search-button';
 import { PropertyCard } from '@/components/property-card';
 import { AdSlot } from '@/components/ad-slot';
 import { Button } from '@/components/ui/button';
@@ -34,6 +36,13 @@ export default async function ListPage({
 
   const activeFilters = Object.entries(sp).filter(([, v]) => v).length;
 
+  const user = await getSessionUser();
+  const savedFilters: Record<string, string> = { listing_type: listingType === 'rent' ? 'rent' : 'buy' };
+  for (const key of ['q', 'sub_city', 'property_type', 'min_price', 'max_price', 'bedrooms']) {
+    if (sp[key]) savedFilters[key] = String(sp[key]);
+  }
+  const canSaveSearch = Object.keys(savedFilters).length > 1;
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
@@ -43,12 +52,15 @@ export default async function ListPage({
           </h1>
           <p className="text-gray-600 mt-1">{properties.length} properties found</p>
         </div>
-        <Link
-          href={`/properties/map?type=${listingType === 'rent' ? 'rent' : 'buy'}`}
-          className="text-sm font-medium underline"
-        >
-          View on map
-        </Link>
+        <div className="flex flex-wrap items-center gap-4">
+          {canSaveSearch && <SaveSearchButton filters={savedFilters} loggedIn={Boolean(user)} />}
+          <Link
+            href={`/properties/map?type=${listingType === 'rent' ? 'rent' : 'buy'}`}
+            className="text-sm font-medium underline"
+          >
+            View on map
+          </Link>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">

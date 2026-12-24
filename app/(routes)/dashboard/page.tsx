@@ -1,7 +1,16 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionUser } from '@/lib/auth';
-import { listProperties, listInquiriesForUser, listSaved, mySubscription } from '@/lib/db';
+import {
+  listProperties,
+  listInquiriesForUser,
+  listSaved,
+  listSavedSearches,
+  listAlertsForUser,
+  mySubscription,
+} from '@/lib/db';
+import { emailConfigured } from '@/lib/email';
+import { SavedSearchList } from '@/components/property/saved-search-list';
 import { Button } from '@/components/ui/button';
 import { ListingActions } from '@/components/property/listing-actions';
 import { PropertyCard } from '@/components/property-card';
@@ -19,6 +28,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   );
   const inquiries = listInquiriesForUser(user.id);
   const saved = listSaved(user.id);
+  const savedSearches = listSavedSearches(user.id);
+  const alerts = listAlertsForUser(user.id, 10);
   const subscription = mySubscription(user.id);
   const unread = inquiries.filter((i) => i.status === 'new').length;
 
@@ -103,6 +114,32 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 </div>
               </Link>
             ))}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h2 className="text-2xl font-bold mb-1">Saved searches</h2>
+        <p className="text-sm text-gray-600 mb-4">
+          {emailConfigured()
+            ? 'We email you when a new home matches a saved search.'
+            : 'New matches show here. Email alerts start when the site owner adds the email key.'}
+        </p>
+        <SavedSearchList searches={savedSearches} />
+        {alerts.length > 0 && (
+          <div className="mt-5">
+            <h3 className="font-semibold mb-2">New matches for you</h3>
+            <div className="space-y-2">
+              {alerts.map((alert: any) => (
+                <Link key={alert.id} href={`/properties/${alert.property_id}`} className="block rounded-lg border p-3 hover:bg-gray-50">
+                  <p className="font-medium">{alert.title}</p>
+                  <p className="text-sm text-gray-600">
+                    {formatCurrency(alert.price)} · {alert.sub_city} · matched “{alert.search_name}”
+                    {alert.emailed_at ? ' · emailed' : ''}
+                  </p>
+                </Link>
+              ))}
+            </div>
           </div>
         )}
       </section>

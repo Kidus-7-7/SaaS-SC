@@ -183,6 +183,25 @@ function migrate(db: DatabaseSync) {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       PRIMARY KEY (user_id, property_id)
     );
+
+    CREATE TABLE IF NOT EXISTS saved_searches (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      filters TEXT NOT NULL DEFAULT '{}',
+      alerts_on INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      last_alert_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS alert_messages (
+      id TEXT PRIMARY KEY,
+      saved_search_id TEXT NOT NULL,
+      property_id TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      emailed_at TEXT,
+      UNIQUE (saved_search_id, property_id)
+    );
   `);
 
   // Added for Chapa payments: plan bought and the provider reference after verification.
@@ -778,4 +797,175 @@ export function listSaved(userId: string) {
     SELECT p.* FROM saved_properties s JOIN properties p ON p.id = s.property_id
     WHERE s.user_id = ? ORDER BY s.created_at DESC`).all(userId) as Row[];
   return rows.map(parseProperty);
+}
+
+/* ------------------------------------------------------------------ */
+/* Saved searches and alerts                                           */
+/* ------------------------------------------------------------------ */
+
+export type SavedSearchFilters = {
+  listing_type?: string;
+  sub_city?: string;
+  property_type?: string;
+  min_price?: number;
+  max_price?: number;
+  bedrooms?: number;
+  q?: string;
+  min_lat?: number;
+  max_lat?: number;
+  min_lng?: number;
+  max_lng?: number;
+};
+
+export type SavedSearch = {
+  id: string;
+  user_id: string;
+  name: string;
+  filters: SavedSearchFilters;
+  alerts_on: boolean;
+  created_at: string;
+  last_alert_at: string | null;
+  new_matches: number;
+};
+
+function parseSavedSearch(row: Row): SavedSearch {
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    name: row.name,
+    filters: JSON.parse(row.filters || '{}'),
+    alerts_on: Boolean(row.alerts_on),
+    created_at: row.created_at,
+    last_alert_at: row.last_alert_at ?? null,
+    new_matches: Number(row.new_matches ?? 0),
+  };
+}
+
+/** Turn the saved search filters into the arguments that listProperties takes. */
+export function propertyFilterFor(filters: SavedSearchFilters): PropertyFilter {
+  return {
+    listingType: filters.listing_type === 'rent' ? 'rent' : filters.listing_type === 'buy' ? 'sale' : undefined,
+    subCity: filters.sub_city || undefined,
+    propertyType: filters.property_type || undefined,
+    q: filters.q || undefined,
+    minPrice: filters.min_price,
+    maxPrice: filters.max_price,
+    bedrooms: filters.bedrooms,
+    minLat: filters.min_lat,
+    maxLat: filters.max_lat,
+    minLng: filters.min_lng,
+    maxLng: filters.max_lng,
+    limit: 500,
+  };
+}
+
+export function createSavedSearch(userId: string, name: string, filters: SavedSearchFilters) {
+  const db = getDb();
+  const id = randomUUID();
+  db.prepare('INSERT INTO saved_searches (id, user_id, name, filters) VALUES (?,?,?,?)')
+    .run(id, userId, name.slice(0, 120), JSON.stringify(filters));
+  return listSavedSearches(userId).find((search) => search.id === id) ?? null;
+}
+
+export function listSavedSearches(userId: string): SavedSearch[] {
+  const db = getDb();
+  const rows = db.prepare(`
+    SELECT s.*, (SELECT COUNT(*) FROM alert_messages a WHERE a.saved_search_id = s.id) AS new_matches
+    FROM saved_searches s WHERE s.user_id = ? ORDER BY s.created_at DESC`).all(userId) as Row[];
+  return rows.map(parseSavedSearch);
+}
+
+export function deleteSavedSearch(userId: string, id: string) {
+  const db = getDb();
+  const row = db.prepare('SELECT id FROM saved_searches WHERE id = ? AND user_id = ?').get(id, userId);
+  if (!row) return false;
+  db.prepare('DELETE FROM alert_messages WHERE saved_search_id = ?').run(id);
+  db.prepare('DELETE FROM saved_searches WHERE id = ?').run(id);
+  return true;
+}
+
+export function setSavedSearchAlerts(userId: string, id: string, alertsOn: boolean) {
+  const db = getDb();
+  const row = db.prepare('SELECT id FROM saved_searches WHERE id = ? AND user_id = ?').get(id, userId);
+  if (!row) return false;
+  db.prepare('UPDATE saved_searches SET alerts_on = ? WHERE id = ?').run(alertsOn ? 1 : 0, id);
+  return true;
+}
+
+/**
+ * Look for saved searches that match a listing and record one alert for each.
+ * Safe to call again: a search never gets the same listing twice.
+ */
+export function recordAlertsForProperty(propertyId: string) {
+  const db = getDb();
+  const property = getProperty(propertyId);
+  if (!property || property.status !== 'available') return [];
+
+  const searches = db.prepare('SELECT * FROM saved_searches WHERE alerts_on = 1').all() as Row[];
+  const created: Array<{
+    id: string;
+    search_name: string;
+    user_id: string;
+    user_email: string;
+    user_name: string;
+    property_title: string;
+    property_id: string;
+    property_price: number;
+    sub_city: string;
+  }> = [];
+
+  for (const row of searches) {
+    const search = parseSavedSearch(row);
+    if (search.user_id === property.owner_id) continue;
+
+    const found = listProperties(propertyFilterFor(search.filters)).some((item) => item.id === propertyId);
+    if (!found) continue;
+
+    const id = randomUUID();
+    const result = db.prepare('INSERT OR IGNORE INTO alert_messages (id, saved_search_id, property_id) VALUES (?,?,?)')
+      .run(id, search.id, propertyId);
+    if (Number(result.changes) === 0) continue;
+
+    db.prepare("UPDATE saved_searches SET last_alert_at = datetime('now') WHERE id = ?").run(search.id);
+    const owner = findUserById(search.user_id);
+    if (!owner) continue;
+    created.push({
+      id,
+      search_name: search.name,
+      user_id: search.user_id,
+      user_email: String(owner.email),
+      user_name: String(owner.full_name),
+      property_title: String(property.title),
+      property_id: propertyId,
+      property_price: Number(property.price),
+      sub_city: String(property.sub_city || ''),
+    });
+  }
+
+  return created;
+}
+
+export function markAlertEmailed(id: string) {
+  getDb().prepare("UPDATE alert_messages SET emailed_at = datetime('now') WHERE id = ?").run(id);
+}
+
+export function listAlertsForUser(userId: string, limit = 20) {
+  const db = getDb();
+  return db.prepare(`
+    SELECT a.id, a.created_at, a.emailed_at, s.name AS search_name, p.id AS property_id,
+           p.title, p.price, p.sub_city, p.listing_type, p.images
+    FROM alert_messages a
+    JOIN saved_searches s ON s.id = a.saved_search_id
+    JOIN properties p ON p.id = a.property_id
+    WHERE s.user_id = ?
+    ORDER BY a.created_at DESC LIMIT ?`).all(userId, limit) as Row[];
+}
+
+/** Listings that went live recently, used by the alert run. */
+export function recentlyAvailableProperties(days = 30) {
+  const db = getDb();
+  return db.prepare(`
+    SELECT id FROM properties
+    WHERE status = 'available' AND created_at >= datetime('now', ?)
+    ORDER BY created_at DESC`).all(`-${days} days`) as Row[];
 }
