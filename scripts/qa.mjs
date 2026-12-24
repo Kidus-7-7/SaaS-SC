@@ -153,6 +153,23 @@ async function main() {
     return 'no false matches';
   });
 
+  await check('Map search page opens', async () => {
+    const res = await visit('/properties/map');
+    pageIsHealthy(res, '/properties/map');
+    expect(/Search this area/.test(res.text), 'the map page has no area search');
+    return 'map and area search are on the page';
+  });
+
+  await check('Map area filter returns only listings inside the box', async () => {
+    const inside = await visit('/api/properties?min_lat=9.00&max_lat=9.01&min_lng=38.77&max_lng=38.79');
+    expect(inside.status === 200, `returned ${inside.status}`);
+    const listings = inside.json?.properties ?? [];
+    expect(listings.length > 0, 'no listing in the Bole test box');
+    const outside = listings.filter((p) => !(p.latitude >= 9.0 && p.latitude <= 9.01 && p.longitude >= 38.77 && p.longitude <= 38.79));
+    expect(outside.length === 0, `${outside.length} listings are outside the box`);
+    return `${listings.length} listings in the box`;
+  });
+
   await check('Agent profile page opens', async () => {
     const res = await visit('/agents');
     pageIsHealthy(res, '/agents');

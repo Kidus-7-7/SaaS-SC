@@ -36,11 +36,19 @@ export default async function ListPage({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="mb-6">
-        <h1 className="text-3xl font-bold">
-          {listingType === 'rent' ? 'Homes for rent' : 'Homes for sale'} in Ethiopia
-        </h1>
-        <p className="text-gray-600 mt-1">{properties.length} properties found</p>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-bold">
+            {listingType === 'rent' ? 'Homes for rent' : 'Homes for sale'} in Ethiopia
+          </h1>
+          <p className="text-gray-600 mt-1">{properties.length} properties found</p>
+        </div>
+        <Link
+          href={`/properties/map?type=${listingType === 'rent' ? 'rent' : 'buy'}`}
+          className="text-sm font-medium underline"
+        >
+          View on map
+        </Link>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">

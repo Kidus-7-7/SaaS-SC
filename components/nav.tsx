@@ -11,6 +11,7 @@ export type NavUser = { id: string; full_name: string; role: 'user' | 'agent' | 
 const links = [
   { href: '/properties/list/buy', label: 'Buy' },
   { href: '/properties/list/rent', label: 'Rent' },
+  { href: '/properties/map', label: 'Map' },
   { href: '/agents', label: 'Agents' },
   { href: '/community', label: 'Community' },
   { href: '/advertise', label: 'Advertise' },

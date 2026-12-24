@@ -16,6 +16,10 @@ export async function GET(request: Request) {
     minPrice: num('min_price'),
     maxPrice: num('max_price'),
     bedrooms: num('bedrooms'),
+    minLat: num('min_lat'),
+    maxLat: num('max_lat'),
+    minLng: num('min_lng'),
+    maxLng: num('max_lng'),
     sort: searchParams.get('sort') || undefined,
   });
   return NextResponse.json({ properties });

@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomUUID, scryptSync, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
+import { coordsFor } from '@/lib/utils/geo';
 
 export const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), '.data');
 const DB_FILE = path.join(DATA_DIR, 'addis-balebet.db');
@@ -347,6 +348,10 @@ export type PropertyFilter = {
   ownerId?: string;
   agentId?: string;
   featured?: boolean;
+  minLat?: number;
+  maxLat?: number;
+  minLng?: number;
+  maxLng?: number;
   sort?: string;
   limit?: number;
 };
@@ -369,6 +374,11 @@ export function listProperties(filter: PropertyFilter = {}): DbProperty[] {
   if (filter.ownerId) { where.push('p.owner_id = ?'); args.push(filter.ownerId); }
   if (filter.agentId) { where.push('p.agent_id = ?'); args.push(filter.agentId); }
   if (filter.featured) where.push('p.featured = 1');
+  // Area search from the map: keep only listings inside the box.
+  if (filter.minLat !== undefined) { where.push('p.latitude >= ?'); args.push(filter.minLat); }
+  if (filter.maxLat !== undefined) { where.push('p.latitude <= ?'); args.push(filter.maxLat); }
+  if (filter.minLng !== undefined) { where.push('p.longitude >= ?'); args.push(filter.minLng); }
+  if (filter.maxLng !== undefined) { where.push('p.longitude <= ?'); args.push(filter.maxLng); }
   if (filter.q) {
     where.push('(p.title LIKE ? OR p.description LIKE ? OR p.address LIKE ? OR p.sub_city LIKE ?)');
     const like = `%${filter.q}%`;
@@ -412,18 +422,27 @@ export function createProperty(input: {
   price: number; bedrooms?: number; bathrooms?: number; area_sqm?: number;
   address?: string; sub_city?: string; city?: string; features?: string[];
   images?: string[]; tour_url?: string; owner_id: string; featured?: boolean;
+  latitude?: number; longitude?: number;
 }) {
   const db = getDb();
   const id = randomUUID();
   const owner = db.prepare('SELECT id, role FROM users WHERE id = ?').get(input.owner_id) as Row | undefined;
   const agentId = owner && owner.role === 'agent' ? owner.id : null;
+  // Place the listing on the map: its own point, or the centre of its sub city.
+  const point = coordsFor({
+    id,
+    latitude: input.latitude,
+    longitude: input.longitude,
+    sub_city: input.sub_city,
+  });
   db.prepare(`INSERT INTO properties
-    (id, title, description, property_type, listing_type, status, price, bedrooms, bathrooms, area_sqm, address, sub_city, city, features, images, tour_url, owner_id, agent_id, featured)
-    VALUES (?,?,?,?,?,'pending',?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    (id, title, description, property_type, listing_type, status, price, bedrooms, bathrooms, area_sqm, address, sub_city, city, features, images, tour_url, owner_id, agent_id, featured, latitude, longitude)
+    VALUES (?,?,?,?,?,'pending',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
     id, input.title, input.description, input.property_type, input.listing_type, input.price,
     input.bedrooms ?? 0, input.bathrooms ?? 0, input.area_sqm ?? 0, input.address ?? '',
     input.sub_city ?? '', input.city ?? 'Addis Ababa', JSON.stringify(input.features ?? []),
-    JSON.stringify(input.images ?? []), input.tour_url ?? null, input.owner_id, agentId, input.featured ? 1 : 0
+    JSON.stringify(input.images ?? []), input.tour_url ?? null, input.owner_id, agentId, input.featured ? 1 : 0,
+    point.lat, point.lng
   );
   return getProperty(id);
 }
