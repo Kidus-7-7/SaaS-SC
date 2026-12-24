@@ -1,83 +1,75 @@
-import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs';
-import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
+import { getSessionUser } from '@/lib/auth';
+import { createProperty, listProperties } from '@/lib/db';
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 
 export async function GET(request: Request) {
-  try {
-    const { searchParams } = new URL(request.url);
-    const supabase = createRouteHandlerClient({ cookies });
+  const { searchParams } = new URL(request.url);
+  const num = (key: string) => (searchParams.get(key) ? Number(searchParams.get(key)) : undefined);
+  const properties = listProperties({
+    listingType: searchParams.get('listing_type') || undefined,
+    propertyType: searchParams.get('property_type') || undefined,
+    subCity: searchParams.get('sub_city') || undefined,
+    q: searchParams.get('q') || undefined,
+    minPrice: num('min_price'),
+    maxPrice: num('max_price'),
+    bedrooms: num('bedrooms'),
+    sort: searchParams.get('sort') || undefined,
+  });
+  return NextResponse.json({ properties });
+}
 
-    // Build query based on search params
-    let query = supabase
-      .from('properties')
-      .select('*')
-      .eq('type', searchParams.get('type') || 'buy');
-
-    // Add filters if they exist
-    if (searchParams.get('minPrice')) {
-      query = query.gte('price', searchParams.get('minPrice'));
-    }
-    if (searchParams.get('maxPrice')) {
-      query = query.lte('price', searchParams.get('maxPrice'));
-    }
-    if (searchParams.get('bedrooms')) {
-      const bedrooms = searchParams.get('bedrooms')?.split(',');
-      if (bedrooms?.length) {
-        query = query.in('bedrooms', bedrooms);
-      }
-    }
-    if (searchParams.get('propertyType')) {
-      const types = searchParams.get('propertyType')?.split(',');
-      if (types?.length) {
-        query = query.in('property_type', types);
-      }
-    }
-    if (searchParams.get('location')) {
-      query = query.ilike('location', `%${searchParams.get('location')}%`);
-    }
-
-    const { data, error } = await query;
-
-    if (error) {
-      throw error;
-    }
-
-    return NextResponse.json(data);
-  } catch (error) {
-    console.error('Properties API Error:', error);
-    return NextResponse.json(
-      { error: 'Failed to fetch properties' },
-      { status: 500 }
-    );
+async function saveImages(files: File[]) {
+  const dir = path.join(process.cwd(), 'public', 'uploads');
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const urls: string[] = [];
+  for (const file of files) {
+    if (!file || file.size === 0) continue;
+    const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const name = `${randomUUID()}.${ext}`;
+    fs.writeFileSync(path.join(dir, name), Buffer.from(await file.arrayBuffer()));
+    urls.push(`/uploads/${name}`);
   }
+  return urls;
 }
 
 export async function POST(request: Request) {
-  const supabase = createRouteHandlerClient({ cookies });
-  const json = await request.json();
+  const user = await getSessionUser();
+  if (!user) return NextResponse.json({ error: 'Log in to publish a listing.' }, { status: 401 });
 
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const form = await request.formData();
+  const text = (key: string) => String(form.get(key) || '').trim();
+  const num = (key: string) => (text(key) ? Number(text(key)) : 0);
+
+  const title = text('title');
+  const description = text('description');
+  const property_type = text('property_type');
+  const listing_type = text('listing_type');
+  const price = num('price');
+
+  if (!title || !description || !property_type || !listing_type || !price) {
+    return NextResponse.json({ error: 'Title, description, type, listing type and price are required.' }, { status: 400 });
   }
 
-  const propertyData = {
-    ...json,
-    owner_id: user.id,
-    status: 'pending' // Admin needs to approve
-  };
-
-  const { data, error } = await supabase
-    .from('properties')
-    .insert(propertyData)
-    .select()
-    .single();
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  const files = form.getAll('images').filter((f): f is File => f instanceof File);
+  const urls = await saveImages(files);
+  const tourRaw = text('tour_url');
+  let tour_url: string | undefined;
+  if (tourRaw) {
+    const idMatch = tourRaw.match(/(?:youtu\.be\/|v=)([\w-]{11})/);
+    tour_url = idMatch ? `https://www.youtube.com/embed/${idMatch[1]}` : tourRaw;
   }
 
-  // TODO: Send notification to admin
-  
-  return NextResponse.json(data);
+  const features = text('features').split(',').map((f) => f.trim()).filter(Boolean);
+  const property = createProperty({
+    title, description, property_type, listing_type, price,
+    bedrooms: num('bedrooms'), bathrooms: num('bathrooms'), area_sqm: num('area_sqm'),
+    address: text('address'), sub_city: text('sub_city'), city: text('city') || 'Addis Ababa',
+    features, images: urls, tour_url, owner_id: user.id,
+    featured: user.role === 'agent' || user.role === 'admin',
+  });
+
+  return NextResponse.json({ property });
 }

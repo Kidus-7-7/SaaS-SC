@@ -1,241 +1,131 @@
-'use client';
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { getSessionUser } from '@/lib/auth';
+import { adminOverview } from '@/lib/db';
+import { AdminActions } from '@/components/admin/admin-actions';
+import { formatCurrency } from '@/lib/utils/format';
 
-import { useEffect, useState, type ReactNode } from 'react';
-import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
-import { Property } from '@/types/property';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { useToast } from '@/components/ui/use-toast';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-
-interface User {
-  id: string;
-  email: string;
-  created_at: string;
-  user_metadata: {
-    full_name: string;
-  };
-}
-
-interface PropertyWithOwner extends Property {
-  owner: {
-    email: string;
-    full_name: string;
-  };
-}
-
-export default function AdminPage() {
-  const [pendingProperties, setPendingProperties] = useState<PropertyWithOwner[]>([]);
-  const [users, setUsers] = useState<User[]>([]);
-  const [loading, setLoading] = useState(true);
-  const supabase = createClientComponentClient();
-  const toast = useToast();
-
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        // Fetch pending properties
-        const { data: properties, error: propertiesError } = await supabase
-          .from('properties')
-          .select(`
-            *,
-            owner:owner_id(email, full_name)
-          `)
-          .eq('status', 'pending');
-
-        if (propertiesError) throw propertiesError;
-
-        // Fetch users
-        const { data: usersData, error: usersError } = await supabase
-          .from('users')
-          .select('*');
-
-        if (usersError) throw usersError;
-
-        setPendingProperties(properties || []);
-        setUsers(usersData || []);
-      } catch (error: any) {
-        toast.toast({
-          title: 'Error',
-          description: error.message || 'Failed to fetch data',
-          variant: 'destructive',
-        });
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchData();
-  }, [supabase, toast]);
-
-  const handlePropertyAction = async (propertyId: string, action: 'approve' | 'reject') => {
-    try {
-      const { error } = await supabase
-        .from('properties')
-        .update({
-          status: action === 'approve' ? 'available' : 'rejected',
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', propertyId);
-
-      if (error) throw error;
-
-      setPendingProperties(prev => 
-        prev.filter(property => property.id !== propertyId)
-      );
-
-      toast.toast({
-        title: 'Success',
-        description: `Property ${action}d successfully`,
-      });
-    } catch (error: any) {
-      toast.toast({
-        title: 'Error',
-        description: error.message || `Failed to ${action} property`,
-        variant: 'destructive',
-      });
-    }
-  };
-
-  if (loading) {
+export default async function AdminPage() {
+  const user = await getSessionUser();
+  if (!user) redirect('/login');
+  if (user.role !== 'admin') {
     return (
-      <div className="container mx-auto py-8">
-        <div className="flex items-center justify-center">
-          <p>Loading...</p>
-        </div>
+      <div className="max-w-3xl mx-auto px-4 py-16 text-center">
+        <h1 className="text-2xl font-bold">Admin only</h1>
+        <p className="text-gray-600 mt-2">This page manages listings, ads and platform accounts.</p>
+        <Link href="/" className="underline mt-4 inline-block">Back to home</Link>
       </div>
     );
   }
 
+  const data = adminOverview();
+  const pendingAds = data.ads.filter((ad: any) => ad.status === 'pending');
+
   return (
-    <div className="container mx-auto py-8 space-y-8">
-      {/* Dashboard Stats */}
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card>
-          <CardHeader>
-            <CardTitle>Total Users</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold">{users.length}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Pending Properties</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold">{pendingProperties.length}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Total Revenue</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold">ETB 0</p>
-          </CardContent>
-        </Card>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
+      <div>
+        <h1 className="text-3xl font-bold">Platform admin</h1>
+        <p className="text-gray-600 mt-1">Review listings and ads, and follow revenue.</p>
       </div>
 
-      {/* Pending Properties */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Pending Properties</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {pendingProperties.length > 0 ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Title</TableHead>
-                  <TableHead>Owner</TableHead>
-                  <TableHead>Price</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {pendingProperties.map((property) => (
-                  <TableRow key={property.id}>
-                    <TableCell>{property.title}</TableCell>
-                    <TableCell>
-                      {property.owner.full_name}
-                      <br />
-                      <span className="text-sm text-muted-foreground">
-                        {property.owner.email}
-                      </span>
-                    </TableCell>
-                    <TableCell>ETB {property.price.toLocaleString()}</TableCell>
-                    <TableCell>
-                      <Badge>
-                        {property.propertyType}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          onClick={() => handlePropertyAction(property.id.toString(), 'approve')}
-                        >
-                          Approve
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="destructive"
-                          onClick={() => handlePropertyAction(property.id.toString(), 'reject')}
-                        >
-                          Reject
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          ) : (
-            <p className="text-center py-4 text-muted-foreground">
-              No pending properties to review
-            </p>
-          )}
-        </CardContent>
-      </Card>
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+        {[
+          ['Listings', data.counts.properties],
+          ['Users', data.counts.users],
+          ['Leads', data.counts.leads],
+          ['Forum topics', data.counts.topics],
+          ['Revenue', formatCurrency(data.revenue)],
+        ].map(([label, value]) => (
+          <div key={String(label)} className="rounded-lg border p-4">
+            <p className="text-sm text-gray-600">{label}</p>
+            <p className="text-xl font-bold mt-1">{value as any}</p>
+          </div>
+        ))}
+      </div>
 
-      {/* Users List */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Recent Users</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Email</TableHead>
-                <TableHead>Joined</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {users.slice(0, 5).map((user) => (
-                <TableRow key={user.id}>
-                  <TableCell>{user.user_metadata.full_name}</TableCell>
-                  <TableCell>{user.email}</TableCell>
-                  <TableCell>
-                    {new Date(user.created_at).toLocaleDateString()}
-                  </TableCell>
-                </TableRow>
+      <section>
+        <h2 className="text-xl font-bold mb-3">Listings waiting for review ({data.pending.length})</h2>
+        {data.pending.length === 0 ? (
+          <p className="text-gray-600 text-sm">Nothing is waiting.</p>
+        ) : (
+          <div className="space-y-3">
+            {data.pending.map((property: any) => (
+              <div key={property.id} className="rounded-lg border p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div>
+                  <Link href={`/properties/${property.id}`} className="font-medium hover:underline">{property.title}</Link>
+                  <p className="text-sm text-gray-600">
+                    {formatCurrency(property.price)} · {property.sub_city} · by {property.owner_name} ({property.owner_email})
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <AdminActions id={property.id} action="approve_listing" label="Approve" variant="default" />
+                  <AdminActions id={property.id} action="reject_listing" label="Reject" variant="destructive" />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h2 className="text-xl font-bold mb-3">Ad requests ({pendingAds.length})</h2>
+        {pendingAds.length === 0 ? (
+          <p className="text-gray-600 text-sm">No ad request is waiting.</p>
+        ) : (
+          <div className="space-y-3">
+            {pendingAds.map((ad: any) => (
+              <div key={ad.id} className="rounded-lg border p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div>
+                  <p className="font-medium">{ad.advertiser} — {ad.title}</p>
+                  <p className="text-sm text-gray-600">{ad.slot} · {formatCurrency(ad.price)} suggested</p>
+                </div>
+                <div className="flex gap-2">
+                  <AdminActions id={ad.id} action="approve_ad" label="Approve" variant="default" />
+                  <AdminActions id={ad.id} action="reject_ad" label="Reject" variant="destructive" />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h2 className="text-xl font-bold mb-3">Users</h2>
+        <div className="overflow-x-auto rounded-lg border">
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50 text-left">
+              <tr>
+                <th className="p-3">Name</th>
+                <th className="p-3">Email</th>
+                <th className="p-3">Role</th>
+                <th className="p-3">Joined</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.users.map((u: any) => (
+                <tr key={u.id} className="border-t">
+                  <td className="p-3">{u.full_name}</td>
+                  <td className="p-3">{u.email}</td>
+                  <td className="p-3 capitalize">{u.role}</td>
+                  <td className="p-3">{new Date(u.created_at).toLocaleDateString()}</td>
+                </tr>
               ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section>
+        <h2 className="text-xl font-bold mb-3">All ad campaigns</h2>
+        <div className="space-y-2">
+          {data.ads.map((ad: any) => (
+            <div key={ad.id} className="rounded-lg border p-3 flex items-center justify-between gap-3 text-sm">
+              <span>{ad.advertiser} — {ad.title}</span>
+              <span className="text-gray-600 capitalize">{ad.slot} · {ad.status}</span>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

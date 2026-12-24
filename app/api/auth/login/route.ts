@@ -1,0 +1,17 @@
+import { NextResponse } from 'next/server';
+import { assertLogin, createToken, sessionCookie } from '@/lib/auth';
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const user = assertLogin(String(body.email || ''), String(body.password || ''));
+    if (!user) return NextResponse.json({ error: 'Wrong email or password.' }, { status: 401 });
+
+    const { password_hash, ...safe } = user;
+    const response = NextResponse.json({ user: safe });
+    response.cookies.set(sessionCookie(createToken(user.id)));
+    return response;
+  } catch {
+    return NextResponse.json({ error: 'Login failed.' }, { status: 500 });
+  }
+}

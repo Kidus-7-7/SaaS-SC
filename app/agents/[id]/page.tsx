@@ -1,0 +1,48 @@
+import Image from 'next/image';
+import { notFound } from 'next/navigation';
+import { BadgeCheck, Mail, Phone } from 'lucide-react';
+import { getAgent } from '@/lib/db';
+import { PropertyCard } from '@/components/property-card';
+
+export default async function AgentPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const agent = getAgent(id);
+  if (!agent) notFound();
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+      <div className="rounded-lg border p-6 flex flex-col sm:flex-row gap-6">
+        {agent.avatar_url ? (
+          <div className="relative h-28 w-28 rounded-full overflow-hidden bg-gray-100 shrink-0">
+            <Image src={agent.avatar_url} alt={agent.full_name} fill className="object-cover" />
+          </div>
+        ) : (
+          <div className="h-28 w-28 rounded-full bg-gray-200 flex items-center justify-center text-3xl font-semibold shrink-0">
+            {agent.full_name.charAt(0)}
+          </div>
+        )}
+        <div>
+          <h1 className="text-2xl font-bold">{agent.full_name}</h1>
+          <p className="text-gray-600">{agent.agency}</p>
+          <p className="text-sm text-green-700 flex items-center gap-1 mt-1">
+            <BadgeCheck className="h-4 w-4" /> Verified agent · License {agent.license_number}
+          </p>
+          <p className="mt-3 text-gray-700 max-w-2xl">{agent.bio}</p>
+          <div className="mt-4 flex flex-wrap gap-4 text-sm text-gray-600">
+            {agent.email && <a href={`mailto:${agent.email}`} className="flex items-center gap-1 hover:underline"><Mail className="h-4 w-4" />{agent.email}</a>}
+            {agent.phone && <a href={`tel:${agent.phone}`} className="flex items-center gap-1 hover:underline"><Phone className="h-4 w-4" />{agent.phone}</a>}
+          </div>
+        </div>
+      </div>
+
+      <h2 className="text-2xl font-bold mt-10 mb-4">Listings by {agent.full_name.split(' ')[0]} ({agent.properties.length})</h2>
+      {agent.properties.length === 0 ? (
+        <p className="text-gray-600">This agent has no active listing right now.</p>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {agent.properties.map((property: any) => <PropertyCard key={property.id} property={property} />)}
+        </div>
+      )}
+    </div>
+  );
+}

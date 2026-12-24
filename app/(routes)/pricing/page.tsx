@@ -1,136 +1,91 @@
-'use client';
+import Link from 'next/link';
+import { Check } from 'lucide-react';
+import { getSessionUser } from '@/lib/auth';
+import { listPlans, mySubscription } from '@/lib/db';
+import { PlanButton } from '@/components/pricing/plan-button';
+import { chapaConfigured } from '@/lib/chapa';
 
-import { useState } from 'react';
-import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import { PaymentModal } from '@/components/payment/PaymentModal';
-
-interface PricingPlan {
-  name: string;
-  price: number;
-  description: string;
-  features: string[];
-}
-
-const pricingPlans: PricingPlan[] = [
-  {
-    name: 'Free',
-    price: 0,
-    description: 'Perfect for getting started',
-    features: [
-      'Basic property listing',
-      'Limited property views',
-      'Email support',
-    ],
-  },
-  {
-    name: 'Premium',
-    price: 999,
-    description: 'Best for regular sellers',
-    features: [
-      'Unlimited property listings',
-      'Featured properties',
-      'Priority support',
-      'Property analytics',
-      'Agent assistance',
-    ],
-  },
-  {
-    name: 'Business',
-    price: 2999,
-    description: 'For real estate professionals',
-    features: [
-      'Everything in Premium',
-      'Dedicated account manager',
-      'API access',
-      'Custom branding',
-      'Advanced analytics',
-      'Team collaboration',
-    ],
-  },
-];
-
-export default function PricingPage() {
-  const [selectedPlan, setSelectedPlan] = useState<PricingPlan | null>(null);
-  const [showPaymentModal, setShowPaymentModal] = useState(false);
-
-  const handleSubscribe = (plan: PricingPlan) => {
-    setSelectedPlan(plan);
-    setShowPaymentModal(true);
-  };
+export default async function PricingPage({ searchParams }: { searchParams: Promise<{ payment?: string }> }) {
+  const user = await getSessionUser();
+  const plans = listPlans();
+  const subscription = user ? mySubscription(user.id) : null;
+  const paid = (await searchParams).payment;
 
   return (
-    <div className="container mx-auto py-16">
-      <div className="text-center mb-12">
-        <h1 className="text-4xl font-bold mb-4">Simple, Transparent Pricing</h1>
-        <p className="text-xl text-muted-foreground">
-          Choose the plan that works best for you
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      <div className="text-center max-w-2xl mx-auto">
+        <h1 className="text-4xl font-bold">Plans for every property business</h1>
+        <p className="text-gray-600 mt-3">
+          Free for buyers, renters and owners. Agents and agencies pay for reach, analytics and advertising.
         </p>
+        {paid === 'success' && (
+          <p className="mt-4 text-sm text-green-800 bg-green-50 border border-green-200 rounded-md inline-block px-3 py-1">
+            Payment received. Your new plan is active.
+          </p>
+        )}
+        {paid === 'failed' && (
+          <p className="mt-4 text-sm text-red-800 bg-red-50 border border-red-200 rounded-md inline-block px-3 py-1">
+            The payment did not complete. You were not charged for a new plan.
+          </p>
+        )}
+        {subscription && (
+          <p className="mt-4 text-sm text-green-800 bg-green-50 border border-green-200 rounded-md inline-block px-3 py-1">
+            You are on the {subscription.plan_name} plan, active until {new Date(subscription.current_period_end).toLocaleDateString()}.
+          </p>
+        )}
       </div>
 
-      <div className="grid md:grid-cols-3 gap-8">
-        {pricingPlans.map((plan) => (
-          <Card key={plan.name} className="flex flex-col">
-            <CardHeader>
-              <CardTitle>{plan.name}</CardTitle>
-              <CardDescription>{plan.description}</CardDescription>
-            </CardHeader>
-            <CardContent className="flex-grow">
-              <div className="mb-4">
-                <span className="text-4xl font-bold">
-                  {plan.price === 0 ? 'Free' : `ETB ${plan.price.toLocaleString()}`}
-                </span>
-                {plan.price > 0 && (
-                  <span className="text-muted-foreground">/month</span>
-                )}
-              </div>
-              <ul className="space-y-2">
-                {plan.features.map((feature) => (
-                  <li key={feature} className="flex items-center">
-                    <svg
-                      className="w-4 h-4 mr-2 text-green-500"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M5 13l4 4L19 7"
-                      />
-                    </svg>
-                    {feature}
+      <div className="mt-10 grid grid-cols-1 md:grid-cols-3 gap-6">
+        {plans.map((plan: any) => {
+          const current = subscription?.plan_code === plan.code;
+          return (
+            <div key={plan.code} className={`rounded-lg border p-6 flex flex-col ${plan.code === 'premium' ? 'border-black shadow-sm' : ''}`}>
+              <h2 className="text-xl font-bold">{plan.name}</h2>
+              <p className="text-sm text-gray-600 mt-1">{plan.description}</p>
+              <p className="text-3xl font-bold mt-4">
+                {plan.price === 0 ? 'Free' : `${plan.price.toLocaleString()} ETB`}
+                {plan.price > 0 && <span className="text-sm font-normal text-gray-500"> / month</span>}
+              </p>
+              <ul className="mt-5 space-y-2 flex-1">
+                {plan.features.map((feature: string) => (
+                  <li key={feature} className="flex items-start gap-2 text-sm">
+                    <Check className="h-4 w-4 mt-0.5 text-green-600 shrink-0" /> {feature}
                   </li>
                 ))}
               </ul>
-            </CardContent>
-            <CardFooter>
-              <Button
-                className="w-full"
-                variant={plan.name === 'Premium' ? 'default' : 'outline'}
-                onClick={() => handleSubscribe(plan)}
-              >
-                {plan.price === 0 ? 'Get Started' : 'Subscribe'}
-              </Button>
-            </CardFooter>
-          </Card>
-        ))}
+              <div className="mt-6">
+                {!user ? (
+                  <Link href="/login" className="block">
+                    <span className="block w-full text-center rounded-md border py-2 text-sm font-medium hover:bg-gray-50">Log in to choose</span>
+                  </Link>
+                ) : current ? (
+                  <PlanButton planCode={plan.code} label="Current plan" variant="outline" disabled />
+                ) : (
+                  <PlanButton planCode={plan.code} label={plan.price === 0 ? 'Use this plan' : 'Subscribe'} variant={plan.code === 'premium' ? 'default' : 'outline'} />
+                )}
+              </div>
+            </div>
+          );
+        })}
       </div>
 
-      {showPaymentModal && selectedPlan && (
-        <PaymentModal
-          plan={selectedPlan}
-          onClose={() => setShowPaymentModal(false)}
-        />
-      )}
+      <div className="mt-12 grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="rounded-lg border p-5">
+          <h3 className="font-semibold">Payment methods</h3>
+          <p className="text-sm text-gray-600 mt-2">
+            Paid plans use Chapa. You pay with Telebirr, CBE Birr, M-Pesa, a bank card or another method on the Chapa page.
+            {!chapaConfigured() && ' Online payment is not switched on for this server yet.'}
+          </p>
+        </div>
+        <div className="rounded-lg border p-5">
+          <h3 className="font-semibold">Commission on closed deals</h3>
+          <p className="text-sm text-gray-600 mt-2">A small success fee applies when a sale or rental is completed through the platform. Large deals use a lower rate.</p>
+        </div>
+        <div className="rounded-lg border p-5">
+          <h3 className="font-semibold">Advertising</h3>
+          <p className="text-sm text-gray-600 mt-2">Business accounts get ad credits. Any business can also buy a placement on the <Link href="/advertise" className="underline">advertise page</Link>.</p>
+        </div>
+      </div>
     </div>
   );
 }

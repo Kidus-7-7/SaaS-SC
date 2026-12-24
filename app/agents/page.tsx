@@ -1,0 +1,62 @@
+import Link from 'next/link';
+import Image from 'next/image';
+import { BadgeCheck, MapPin, Star } from 'lucide-react';
+import { listAgents } from '@/lib/db';
+import { Button } from '@/components/ui/button';
+
+export default function AgentsPage() {
+  const agents = listAgents();
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+      <div className="mb-8">
+        <h1 className="text-3xl font-bold">Find an agent</h1>
+        <p className="text-gray-600 mt-1">Work with verified professionals who know the Ethiopian market.</p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {agents.map((agent: any) => (
+          <div key={agent.id} className="rounded-lg border p-6 flex flex-col">
+            <div className="flex items-center gap-4">
+              {agent.avatar_url ? (
+                <div className="relative h-16 w-16 rounded-full overflow-hidden bg-gray-100">
+                  <Image src={agent.avatar_url} alt={agent.full_name} fill className="object-cover" />
+                </div>
+              ) : (
+                <div className="h-16 w-16 rounded-full bg-gray-200 flex items-center justify-center text-xl font-semibold">
+                  {agent.full_name.charAt(0)}
+                </div>
+              )}
+              <div>
+                <h2 className="font-semibold">{agent.full_name}</h2>
+                <p className="text-sm text-gray-600">{agent.agency}</p>
+                <p className="text-xs text-green-700 flex items-center gap-1 mt-1"><BadgeCheck className="h-3 w-3" /> Verified agent</p>
+              </div>
+            </div>
+
+            <p className="text-sm text-gray-600 mt-4 line-clamp-3">{agent.bio}</p>
+
+            <div className="mt-3 flex items-center gap-4 text-sm text-gray-600">
+              <span className="flex items-center gap-1"><Star className="h-4 w-4" />{agent.listings} active listings</span>
+              <span className="flex items-center gap-1"><MapPin className="h-4 w-4" />Addis Ababa</span>
+            </div>
+
+            <div className="mt-5">
+              <Link href={`/agents/${agent.id}`}>
+                <Button variant="outline" className="w-full">View profile</Button>
+              </Link>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-10 rounded-lg border p-6 bg-gray-50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="font-semibold">Are you an agent?</h2>
+          <p className="text-sm text-gray-600">Create a profile, get a verified badge and see how buyers find you.</p>
+        </div>
+        <Link href="/signup"><Button>Join as an agent</Button></Link>
+      </div>
+    </div>
+  );
+}

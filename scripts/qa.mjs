@@ -1,0 +1,365 @@
+#!/usr/bin/env node
+/**
+ * QA bot for the Addis Balebet site.
+ *
+ * It opens the running site and checks the main pages, login, the private
+ * pages and the main API rules. It writes qa-report.md and exits 1 when a
+ * check fails.
+ *
+ * Use:
+ *   npm run qa                          # test http://localhost:3000
+ *   QA_BASE_URL=https://site npm run qa # test the public site
+ *   npm run qa -- --full                # also run the TypeScript check
+ *   npm run qa -- --write               # also create and delete one test listing
+ */
+
+import { writeFileSync } from 'node:fs';
+import { execSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const BASE = (process.env.QA_BASE_URL || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/$/, '');
+const FULL = process.argv.includes('--full');
+const WRITE = process.argv.includes('--write');
+
+const USERS = {
+  buyer: { email: 'buyer@addisbalebet.com', password: 'buyer123' },
+  agent: { email: 'sara@addisbalebet.com', password: 'agent123' },
+  admin: { email: 'admin@addisbalebet.com', password: 'admin123' },
+};
+
+const results = [];
+let group = 'General';
+
+function setGroup(name) {
+  group = name;
+}
+
+async function check(name, fn) {
+  const started = Date.now();
+  try {
+    const detail = await fn();
+    results.push({ group, name, ok: true, detail: detail || '', ms: Date.now() - started });
+  } catch (error) {
+    results.push({ group, name, ok: false, detail: error?.message || String(error), ms: Date.now() - started });
+  }
+}
+
+function expect(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+/** Small fetch wrapper that keeps the cookies of one visitor. */
+async function visit(url, options = {}) {
+  const { jar, ...rest } = options;
+  const headers = { ...(rest.headers || {}) };
+  if (jar && jar.cookie) headers.cookie = jar.cookie;
+
+  const response = await fetch(url.startsWith('http') ? url : BASE + url, {
+    redirect: 'manual',
+    ...rest,
+    headers,
+  });
+
+  if (jar) {
+    const set = typeof response.headers.getSetCookie === 'function'
+      ? response.headers.getSetCookie()
+      : [response.headers.get('set-cookie')].filter(Boolean);
+    for (const raw of set) {
+      const pair = raw.split(';')[0];
+      const [key, value] = pair.split('=');
+      if (key === 'ab_session' && value) jar.cookie = `ab_session=${value}`;
+    }
+  }
+
+  const text = await response.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    /* not JSON */
+  }
+  return { status: response.status, location: response.headers.get('location') || '', text, json };
+}
+
+function jsonPost(payload, jar) {
+  return { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload), jar };
+}
+
+function pageIsHealthy(result, label) {
+  expect(result.status === 200, `${label} returned ${result.status}`);
+  expect(!/Application error|Internal Server Error|Unhandled Runtime Error/i.test(result.text), `${label} shows an error page`);
+}
+
+async function login(who) {
+  const jar = {};
+  const res = await visit('/api/auth/login', jsonPost(USERS[who], jar));
+  expect(res.status === 200, `login for ${who} returned ${res.status}`);
+  expect(jar.cookie, `login for ${who} set no session cookie`);
+  return jar;
+}
+
+async function main() {
+  console.log(`QA bot: checking ${BASE}\n`);
+
+  // --- Pages that need no login -------------------------------------------
+  setGroup('Public pages');
+  const publicPages = [
+    '/', '/properties/list/buy', '/properties/list/rent', '/agents',
+    '/community', '/about', '/contact', '/advertise', '/partners', '/pricing',
+    '/login', '/signup',
+  ];
+  for (const page of publicPages) {
+    await check(`Page ${page}`, async () => {
+      pageIsHealthy(await visit(page), page);
+      return 'loaded';
+    });
+  }
+
+  await check('Old link /buy goes to the buy list', async () => {
+    const res = await visit('/buy');
+    expect([301, 302, 307, 308].includes(res.status), `returned ${res.status}`);
+    expect(res.location.includes('/properties/list/buy'), `went to ${res.location}`);
+    return res.location;
+  });
+
+  // --- Real data on the pages ---------------------------------------------
+  setGroup('Listings and detail pages');
+  let firstProperty = null;
+  await check('Listing API returns listings', async () => {
+    const res = await visit('/api/properties');
+    expect(res.status === 200, `returned ${res.status}`);
+    expect(Array.isArray(res.json?.properties), 'no properties array');
+    expect(res.json.properties.length > 0, 'the list is empty');
+    firstProperty = res.json.properties[0];
+    expect(firstProperty.id, 'a listing has no id');
+    expect(firstProperty.title, 'a listing has no title');
+    return `${res.json.properties.length} listings`;
+  });
+
+  await check('Listing detail page opens', async () => {
+    expect(firstProperty, 'no listing to open');
+    const res = await visit(`/properties/${firstProperty.id}`);
+    pageIsHealthy(res, 'listing detail');
+    return firstProperty.title;
+  });
+
+  await check('Search filter works', async () => {
+    const res = await visit('/api/properties?q=zzzz-no-such-listing');
+    expect(res.status === 200, `returned ${res.status}`);
+    expect(Array.isArray(res.json?.properties), 'no properties array');
+    expect(res.json.properties.length === 0, 'a search with no match still returned listings');
+    return 'no false matches';
+  });
+
+  await check('Agent profile page opens', async () => {
+    const res = await visit('/agents');
+    pageIsHealthy(res, '/agents');
+    const match = res.text.match(/href="\/agents\/([0-9a-f-]{36})"/i);
+    expect(match, 'no agent link on the agents page');
+    pageIsHealthy(await visit(`/agents/${match[1]}`), 'agent profile');
+    return `/agents/${match[1]}`;
+  });
+
+  await check('Community topic page opens', async () => {
+    const res = await visit('/community');
+    pageIsHealthy(res, '/community');
+    const match = res.text.match(/href="\/community\/([0-9a-f-]{36})"/i);
+    expect(match, 'no topic link on the community page');
+    pageIsHealthy(await visit(`/community/${match[1]}`), 'community topic');
+    return `/community/${match[1]}`;
+  });
+
+  // --- Login rules ---------------------------------------------------------
+  setGroup('Login');
+  await check('Wrong password is refused', async () => {
+    const res = await visit('/api/auth/login', jsonPost({ email: USERS.buyer.email, password: 'wrong-password' }));
+    expect(res.status === 401, `returned ${res.status}`);
+    return '401 as expected';
+  });
+
+  const jars = {};
+  for (const who of Object.keys(USERS)) {
+    await check(`Log in as ${who}`, async () => {
+      jars[who] = await login(who);
+      return USERS[who].email;
+    });
+  }
+
+  // --- Pages that need a login --------------------------------------------
+  setGroup('Private pages');
+  // The sell page is open on purpose: it sends people to the login page when they submit.
+  await check('/sell opens for everyone', async () => {
+    pageIsHealthy(await visit('/sell'), '/sell');
+    return 'loaded, login is asked on submit';
+  });
+
+  for (const page of ['/dashboard', '/messages', '/analytics']) {
+    await check(`${page} needs a login`, async () => {
+      const res = await visit(page);
+      expect([302, 303, 307, 308].includes(res.status), `returned ${res.status} with no login`);
+      expect(res.location.includes('/login'), `went to ${res.location}`);
+      return `sent to ${res.location}`;
+    });
+    await check(`${page} opens with a login`, async () => {
+      expect(jars.buyer, 'buyer did not log in');
+      pageIsHealthy(await visit(page, { jar: jars.buyer }), page);
+      return 'loaded';
+    });
+  }
+
+  await check('/admin needs an admin account', async () => {
+    const res = await visit('/api/admin', { jar: jars.buyer });
+    expect(res.status === 403, `buyer got ${res.status}`);
+    return '403 for buyer';
+  });
+
+  await check('/api/admin opens for the admin', async () => {
+    const res = await visit('/api/admin', { jar: jars.admin });
+    expect(res.status === 200, `admin got ${res.status}`);
+    return '200 for admin';
+  });
+
+  // --- API rules -----------------------------------------------------------
+  setGroup('API rules');
+  await check('Publishing a listing needs a login', async () => {
+    const form = new FormData();
+    form.set('title', 'QA test');
+    const res = await visit('/api/properties', { method: 'POST', body: form });
+    expect(res.status === 401, `returned ${res.status}`);
+    return '401 as expected';
+  });
+
+  await check('Changing plan needs a login', async () => {
+    const res = await visit('/api/subscriptions', jsonPost({ plan_code: 'basic' }));
+    expect(res.status === 401, `returned ${res.status}`);
+    return '401 as expected';
+  });
+
+  await check('Bad plan code is refused', async () => {
+    const res = await visit('/api/subscriptions', jsonPost({ plan_code: 'no-such-plan' }, jars.buyer));
+    expect(res.status === 400, `returned ${res.status}`);
+    return '400 as expected';
+  });
+
+  await check('Forum needs a login', async () => {
+    const res = await visit('/api/forum/topics', jsonPost({ title: 'QA test topic', body: 'QA test topic body' }));
+    expect(res.status === 401, `returned ${res.status}`);
+    return '401 as expected';
+  });
+
+  // --- Payments ------------------------------------------------------------
+  setGroup('Payments');
+  await check('Paid plan without Chapa keys gives a clear message', async () => {
+    const res = await visit('/api/subscriptions', jsonPost({ plan_code: 'premium' }, jars.buyer));
+    if (res.status === 200 && res.json?.checkout_url) return 'skipped: Chapa keys are set, real checkout started';
+    expect(res.status === 503, `returned ${res.status}`);
+    expect(String(res.json?.error || '').includes('CHAPA_SECRET_KEY'), 'the message does not name CHAPA_SECRET_KEY');
+    return '503 with a clear message';
+  });
+
+  await check('Chapa webhook rejects a bad signature', async () => {
+    const res = await visit('/api/payments/chapa/webhook', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'chapa-signature': 'not-the-secret' },
+      body: JSON.stringify({ tx_ref: 'QA-TEST' }),
+    });
+    expect([401, 404].includes(res.status), `returned ${res.status}`);
+    if (res.status === 404) return 'skipped: webhook secret is not set';
+    return '401 for a bad signature';
+  });
+
+  await check('Chapa return link needs a login', async () => {
+    const res = await visit('/api/payments/chapa/verify?tx_ref=QA-TEST');
+    expect([302, 307].includes(res.status), `returned ${res.status}`);
+    expect(res.location.includes('/login'), `went to ${res.location}`);
+    return 'sent to the login page';
+  });
+
+  // --- Optional write test -------------------------------------------------
+  if (WRITE) {
+    setGroup('Write test (--write)');
+    let createdId = null;
+    await check('Agent can publish a test listing', async () => {
+      const form = new FormData();
+      form.set('title', `QA test listing ${Date.now()}`);
+      form.set('description', 'This listing is made and removed by the QA bot.');
+      form.set('property_type', 'apartment');
+      form.set('listing_type', 'rent');
+      form.set('price', '12345');
+      form.set('sub_city', 'Bole');
+      const res = await visit('/api/properties', { method: 'POST', body: form, jar: jars.agent });
+      expect(res.status === 200, `returned ${res.status}`);
+      createdId = res.json?.property?.id;
+      expect(createdId, 'no listing id came back');
+      const detail = await visit(`/properties/${createdId}`);
+      pageIsHealthy(detail, 'new listing detail');
+      return `new listing ${createdId}`;
+    });
+
+    await check('Admin can delete the test listing', async () => {
+      expect(createdId, 'the listing was not created');
+      const res = await visit('/api/admin', jsonPost({ action: 'delete_listing', id: createdId }, jars.admin));
+      expect(res.status === 200, `returned ${res.status}`);
+      const gone = await visit(`/properties/${createdId}`);
+      expect(gone.status === 404, `the listing still opens (${gone.status})`);
+      return 'created, opened, deleted';
+    });
+  }
+
+  // --- TypeScript, only when asked ----------------------------------------
+  if (FULL) {
+    setGroup('Code check (--full)');
+    await check('TypeScript has no errors', async () => {
+      execSync('npx tsc --noEmit', { cwd: root, stdio: 'pipe' });
+      return 'clean';
+    });
+  }
+
+  report();
+}
+
+function report() {
+  const passed = results.filter((r) => r.ok).length;
+  const failed = results.length - passed;
+  const skipped = results.filter((r) => r.ok && r.detail.startsWith('skipped')).length;
+  const lines = [
+    '# QA report',
+    '',
+    `- Site: ${BASE}`,
+    `- Time: ${new Date().toISOString()}`,
+    `- Passed: ${passed}`,
+    `- Failed: ${failed}`,
+    `- Skipped: ${skipped}`,
+    '',
+    '| Group | Check | Result | Detail |',
+    '| --- | --- | --- | --- |',
+  ];
+
+  for (const r of results) {
+    const state = r.ok ? (r.detail.startsWith('skipped') ? 'skip' : 'pass') : 'FAIL';
+    lines.push(`| ${r.group} | ${r.name} | ${state} | ${r.detail.replace(/\|/g, '/')} |`);
+  }
+
+  const failures = results.filter((r) => !r.ok);
+  if (failures.length) {
+    lines.push('', '## What broke', '');
+    for (const f of failures) lines.push(`- **${f.name}**: ${f.detail}`);
+  }
+
+  writeFileSync(path.join(root, 'qa-report.md'), lines.join('\n') + '\n');
+
+  for (const r of results) {
+    const state = r.ok ? (r.detail.startsWith('skipped') ? 'SKIP' : 'ok  ') : 'FAIL';
+    console.log(`${state}  ${r.name}${r.detail ? ` - ${r.detail}` : ''}`);
+  }
+
+  console.log(`\n${passed} passed, ${failed} failed, ${skipped} skipped. Report: qa-report.md`);
+  if (failed) process.exit(1);
+}
+
+main().catch((error) => {
+  console.error('The QA bot stopped:', error?.message || error);
+  process.exit(2);
+});

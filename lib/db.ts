@@ -1,0 +1,762 @@
+import { DatabaseSync } from 'node:sqlite';
+import { randomUUID, scryptSync, randomBytes } from 'node:crypto';
+import path from 'node:path';
+import fs from 'node:fs';
+
+export const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), '.data');
+const DB_FILE = path.join(DATA_DIR, 'addis-balebet.db');
+
+type Row = Record<string, any>;
+
+export type DbProperty = Record<string, any> & {
+  id: string;
+  title: string;
+  price: number;
+  status: string;
+  listing_type: string;
+  property_type: string;
+  images: string[];
+  features: string[];
+  featured: boolean;
+};
+
+function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString('hex');
+  const hash = scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
+
+function open(): DatabaseSync {
+  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+  const db = new DatabaseSync(DB_FILE);
+  db.exec('PRAGMA journal_mode = WAL;');
+  db.exec('PRAGMA foreign_keys = ON;');
+  return db;
+}
+
+const globalForDb = globalThis as unknown as { __abdDb?: DatabaseSync };
+
+export function getDb(): DatabaseSync {
+  if (!globalForDb.__abdDb) {
+    globalForDb.__abdDb = open();
+    migrate(globalForDb.__abdDb);
+  }
+  return globalForDb.__abdDb;
+}
+
+function migrate(db: DatabaseSync) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      email TEXT UNIQUE NOT NULL,
+      full_name TEXT NOT NULL,
+      phone TEXT,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'user',
+      agency TEXT,
+      license_number TEXT,
+      bio TEXT,
+      avatar_url TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS properties (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL,
+      property_type TEXT NOT NULL,
+      listing_type TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      price REAL NOT NULL,
+      bedrooms INTEGER DEFAULT 0,
+      bathrooms INTEGER DEFAULT 0,
+      area_sqm REAL DEFAULT 0,
+      address TEXT,
+      sub_city TEXT,
+      city TEXT DEFAULT 'Addis Ababa',
+      latitude REAL,
+      longitude REAL,
+      features TEXT DEFAULT '[]',
+      images TEXT DEFAULT '[]',
+      tour_url TEXT,
+      owner_id TEXT NOT NULL,
+      agent_id TEXT,
+      featured INTEGER DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS property_views (
+      id TEXT PRIMARY KEY,
+      property_id TEXT NOT NULL,
+      viewer_id TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS inquiries (
+      id TEXT PRIMARY KEY,
+      property_id TEXT NOT NULL,
+      agent_id TEXT,
+      buyer_id TEXT,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      phone TEXT,
+      message TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'contact',
+      preferred_date TEXT,
+      status TEXT NOT NULL DEFAULT 'new',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS messages (
+      id TEXT PRIMARY KEY,
+      inquiry_id TEXT NOT NULL,
+      sender_id TEXT NOT NULL,
+      body TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS forum_topics (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'general',
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      pinned INTEGER DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS forum_posts (
+      id TEXT PRIMARY KEY,
+      topic_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      body TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS ads (
+      id TEXT PRIMARY KEY,
+      advertiser TEXT NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT,
+      image_url TEXT,
+      link_url TEXT,
+      slot TEXT NOT NULL DEFAULT 'sidebar',
+      price REAL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'pending',
+      starts_at TEXT NOT NULL DEFAULT (datetime('now')),
+      ends_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS plans (
+      code TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      price REAL NOT NULL,
+      description TEXT,
+      features TEXT DEFAULT '[]'
+    );
+
+    CREATE TABLE IF NOT EXISTS subscriptions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      plan_code TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active',
+      started_at TEXT NOT NULL DEFAULT (datetime('now')),
+      current_period_end TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS payments (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      amount REAL NOT NULL,
+      provider TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'completed',
+      ref TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS saved_properties (
+      user_id TEXT NOT NULL,
+      property_id TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (user_id, property_id)
+    );
+  `);
+
+  // Added for Chapa payments: plan bought and the provider reference after verification.
+  const paymentCols = (db.prepare('PRAGMA table_info(payments)').all() as Row[]).map((c) => String(c.name));
+  if (!paymentCols.includes('plan_code')) db.exec('ALTER TABLE payments ADD COLUMN plan_code TEXT');
+  if (!paymentCols.includes('chapa_ref')) db.exec('ALTER TABLE payments ADD COLUMN chapa_ref TEXT');
+
+  const existing = db.prepare('SELECT COUNT(*) AS n FROM users').get() as Row;
+  if (Number(existing.n) === 0) seed(db);
+}
+
+function insertMany(db: DatabaseSync, sql: string, rows: unknown[][]) {
+  const stmt = db.prepare(sql);
+  for (const row of rows) stmt.run(...(row as any[]));
+}
+
+function seed(db: DatabaseSync) {
+  const now = new Date();
+  const iso = (d: Date) => d.toISOString();
+  const daysAgo = (n: number) => iso(new Date(now.getTime() - n * 86400000));
+  const daysAhead = (n: number) => iso(new Date(now.getTime() + n * 86400000));
+
+  const ids = {
+    admin: randomUUID(),
+    buyer: randomUUID(),
+    abebe: randomUUID(),
+    sara: randomUUID(),
+    daniel: randomUUID(),
+    bethlehem: randomUUID(),
+  };
+
+  insertMany(
+    db,
+    `INSERT INTO users (id, email, full_name, phone, password_hash, role, agency, license_number, bio, avatar_url, created_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+    [
+      [ids.admin, 'admin@addisbalebet.com', 'Platform Admin', '+251911000001', hashPassword('admin123'), 'admin', 'Addis Balebet', null, 'Runs platform operations, listing reviews and partner accounts.', null, daysAgo(120)],
+      [ids.buyer, 'buyer@addisbalebet.com', 'Hanna Girma', '+251911000002', hashPassword('buyer123'), 'user', null, null, null, null, daysAgo(40)],
+      [ids.abebe, 'abebe@addisbalebet.com', 'Abebe Kebede', '+251911234567', hashPassword('agent123'), 'agent', 'Ethiopian Homes Real Estate', 'LIC-4821', 'Eight years helping families buy and rent in Bole and around Addis Ababa.', 'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=400&q=80', daysAgo(100)],
+      [ids.sara, 'sara@addisbalebet.com', 'Sara Mohammed', '+251922345678', hashPassword('agent123'), 'agent', 'Addis Real Estate Solutions', 'LIC-3190', 'Commercial and investment property specialist with twelve years of market experience.', 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=400&q=80', daysAgo(95)],
+      [ids.daniel, 'daniel@addisbalebet.com', 'Daniel Tesfaye', '+251933456789', hashPassword('agent123'), 'agent', 'Premium Properties Ethiopia', 'LIC-7752', 'Focuses on first time buyers and new developments across the city.', 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=400&q=80', daysAgo(70)],
+      [ids.bethlehem, 'bethlehem@addisbalebet.com', 'Bethlehem Alemu', '+251944567890', hashPassword('agent123'), 'agent', 'Addis Prime Realty', 'LIC-1140', 'Veteran advisor for luxury homes, embassies and large investment portfolios.', 'https://images.unsplash.com/photo-1594744803329-e58b31de8bf5?auto=format&fit=crop&w=400&q=80', daysAgo(60)],
+    ]
+  );
+
+  const props: unknown[][] = [
+    ['Modern Apartment in Bole', 'Bright three bedroom apartment with an open living room, fitted kitchen and a balcony with city views. Walking distance to Bole Medhanialem and Friendship Park.', 'apartment', 'sale', 'available', 9500000, 3, 2, 128, 'Bole Road, near Friendship Hotel', 'Bole', 9.0022, 38.7803, ['Parking', 'Security', 'Elevator', 'Balcony'], ['https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1200&q=80', 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=1200&q=80'], null, ids.abebe, ids.abebe, 1, daysAgo(9)],
+    ['Luxury Villa in CMC', 'Five bedroom villa on a 650 square metre plot. Large garden, staff quarters, two car garage and a private water tank.', 'villa', 'sale', 'available', 32000000, 5, 4, 420, 'CMC, behind Enkulal Fabrika', 'CMC', 9.0192, 38.8492, ['Garden', 'Parking', 'Security', 'Staff quarters'], ['https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=1200&q=80', 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=1200&q=80'], 'https://www.youtube.com/embed/9No-FiEInLA', ids.bethlehem, ids.bethlehem, 1, daysAgo(14)],
+    ['Two Bedroom Rental in Sarbet', 'Fully furnished two bedroom apartment ready to move in. Includes water tank, generator backup and parking.', 'apartment', 'rent', 'available', 38000, 2, 2, 95, 'Sarbet, near Atlas', 'Sarbet', 9.0091, 38.7431, ['Furnished', 'Parking', 'Water tank', 'Generator'], ['https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=1200&q=80'], null, ids.abebe, ids.abebe, 0, daysAgo(5)],
+    ['Commercial Space in Kazanchis', 'Ground floor commercial space with frontage on a main road. Suitable for a showroom, clinic or office.', 'commercial', 'rent', 'available', 150000, 0, 2, 210, 'Kazanchis, near Ministry of Trade', 'Kirkos', 9.0138, 38.7625, ['Parking', 'Road frontage', 'Generator'], ['https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1200&q=80'], null, ids.sara, ids.sara, 0, daysAgo(4)],
+    ['Family House in Gerji', 'Four bedroom house with a separate guest room, paved compound and a small garden. Quiet residential street.', 'house', 'sale', 'available', 16500000, 4, 3, 260, 'Gerji, near Mebrat Hail', 'Bole', 9.0116, 38.8131, ['Garden', 'Parking', 'Guest room'], ['https://images.unsplash.com/photo-1570129477492-45c003edd2be?auto=format&fit=crop&w=1200&q=80'], null, ids.daniel, ids.daniel, 0, daysAgo(18)],
+    ['Office Floor in Kazanchis Business District', 'Open plan office floor with lift access, backup power and meeting rooms. Ideal for a growing company.', 'commercial', 'sale', 'available', 24000000, 0, 3, 340, 'Kazanchis, Ras Mekonnen Avenue', 'Kirkos', 9.0142, 38.7651, ['Elevator', 'Generator', 'Security'], ['https://images.unsplash.com/photo-1497366811353-6870744d04b2?auto=format&fit=crop&w=1200&q=80'], null, ids.sara, ids.sara, 1, daysAgo(22)],
+    ['Studio Apartment in Ayat', 'Compact studio with a kitchenette, good for a student or a single professional. Bus access on the main road.', 'apartment', 'rent', 'available', 15000, 1, 1, 45, 'Ayat, near Mickey Leyland', 'Yeka', 9.0331, 38.8652, ['Water tank', 'Security'], ['https://images.unsplash.com/photo-1502005229762-cf1b2da7c5d6?auto=format&fit=crop&w=1200&q=80'], null, ids.daniel, ids.daniel, 0, daysAgo(2)],
+    ['Land for Sale in Legetafo', '500 square metre plot with a clean title deed and access road. Suitable for a private residence.', 'land', 'sale', 'available', 4800000, 0, 0, 500, 'Legetafo, off the main road', 'Yeka', 9.0700, 38.9500, ['Title deed', 'Access road'], ['https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1200&q=80'], null, ids.bethlehem, ids.bethlehem, 0, daysAgo(11)],
+    ['Penthouse in Old Airport', 'Top floor penthouse with a roof terrace, four bedrooms and a private lift. Fully finished.', 'apartment', 'sale', 'available', 45000000, 4, 4, 310, 'Old Airport, near Dawn Hotel', 'Nifas Silk-Lafto', 8.9937, 38.7268, ['Roof terrace', 'Private lift', 'Parking'], ['https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1200&q=80'], 'https://www.youtube.com/embed/9No-FiEInLA', ids.bethlehem, ids.bethlehem, 1, daysAgo(7)],
+    ['Three Bedroom Rental in CMC', 'Newly finished apartment with three bedrooms, a wide living room and two bathrooms. Family friendly area.', 'apartment', 'rent', 'available', 45000, 3, 2, 140, 'CMC, near St. Michael Church', 'CMC', 9.0204, 38.8421, ['Parking', 'Water tank', 'Security'], ['https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=1200&q=80'], null, ids.abebe, ids.abebe, 0, daysAgo(3)],
+    ['G+1 House in Summit', 'Two storey house with four bedrooms, a separate kitchen and a large compound. Good for a big family.', 'house', 'sale', 'available', 21000000, 4, 4, 300, 'Summit, near the British Embassy School', 'Bole', 9.0230, 38.8545, ['Garden', 'Parking', 'Staff quarters'], ['https://images.unsplash.com/photo-1568605114967-8130f3a36994?auto=format&fit=crop&w=1200&q=80'], null, ids.daniel, ids.daniel, 0, daysAgo(25)],
+    ['Retail Shop in Merkato', 'Small retail shop in a high foot traffic area. Water and electricity connected.', 'commercial', 'rent', 'pending', 25000, 0, 1, 60, 'Merkato, near Addis Ketema', 'Addis Ketema', 9.0340, 38.7410, ['Road frontage'], ['https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1200&q=80'], null, ids.buyer, ids.sara, 0, daysAgo(1)],
+  ];
+
+  insertMany(
+    db,
+    `INSERT INTO properties (id, title, description, property_type, listing_type, status, price, bedrooms, bathrooms, area_sqm, address, sub_city, latitude, longitude, features, images, tour_url, owner_id, agent_id, featured, created_at, city)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'Addis Ababa')`,
+    props.map((p) => [
+      randomUUID(),
+      ...p.map((value, index) => (index === 13 || index === 14 ? JSON.stringify(value) : value)),
+    ])
+  );
+
+  const propertyRows = db.prepare('SELECT id, owner_id, agent_id, price FROM properties ORDER BY created_at DESC').all() as Row[];
+  const viewRows: unknown[][] = [];
+  for (let i = 0; i < propertyRows.length; i++) {
+    const p = propertyRows[i];
+    const count = 12 + ((i * 7) % 45);
+    for (let v = 0; v < count; v++) {
+      viewRows.push([randomUUID(), p.id, null, daysAgo((v * 3 + i) % 30)]);
+    }
+  }
+  insertMany(db, 'INSERT INTO property_views (id, property_id, viewer_id, created_at) VALUES (?,?,?,?)', viewRows);
+
+  insertMany(
+    db,
+    `INSERT INTO plans (code, name, price, description, features) VALUES (?,?,?,?,?)`,
+    [
+      ['basic', 'Basic', 0, 'Free plan for owners and small agencies.', JSON.stringify(['3 active listings', 'Basic listing views', 'In-app messages', 'Community access'])],
+      ['premium', 'Premium', 999, 'For active agents who need reach and insight.', JSON.stringify(['Unlimited listings', 'Featured listing slots', 'Listing analytics', 'Priority placement', 'Verified agent badge'])],
+      ['business', 'Business', 2999, 'For agencies, developers and partners.', JSON.stringify(['Everything in Premium', 'Team seats and agency profile', 'Advertising credits', 'Market reports', 'Lead export', 'Dedicated support'])],
+    ]
+  );
+
+  insertMany(
+    db,
+    `INSERT INTO ads (id, advertiser, title, body, image_url, link_url, slot, price, status, ends_at) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+    [
+      [randomUUID(), 'Sheger Paints', 'Refresh your new home', 'Show this page at Sheger Paints and get 15% off interior paint for your first month.', 'https://images.unsplash.com/photo-1562259949-e8e7689d7828?auto=format&fit=crop&w=800&q=80', '/advertise', 'home', 12000, 'active', daysAhead(60)],
+      [randomUUID(), 'Abay Insurance', 'Home insurance from 1,200 ETB a year', 'Protect your property and contents with a plan built for Ethiopian homes.', 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=800&q=80', '/advertise', 'sidebar', 6000, 'active', daysAhead(45)],
+      [randomUUID(), 'Bole Furniture House', 'Furnish a full living room', 'Complete living room sets with delivery inside Addis Ababa.', 'https://images.unsplash.com/photo-1493663284031-b7e3aefcae8e?auto=format&fit=crop&w=800&q=80', '/advertise', 'list', 9000, 'active', daysAhead(30)],
+    ]
+  );
+
+  const topicOne = randomUUID();
+  const topicTwo = randomUUID();
+  insertMany(
+    db,
+    `INSERT INTO forum_topics (id, user_id, category, title, body, pinned, created_at) VALUES (?,?,?,?,?,?,?)`,
+    [
+      [topicOne, ids.buyer, 'buying', 'What should I check before I sign a sale agreement?', 'I found a house in Gerji and the owner wants a deposit this week. Which documents should I verify first, and who should hold the money?', 1, daysAgo(6)],
+      [topicTwo, ids.abebe, 'neighbourhoods', 'Bole or CMC for a family with two children?', 'We work in Kazanchis. Bole is closer but CMC looks quieter and cheaper per square metre. Any advice from people who live there?', 0, daysAgo(3)],
+    ]
+  );
+
+  insertMany(
+    db,
+    `INSERT INTO forum_posts (id, topic_id, user_id, body, created_at) VALUES (?,?,?,?,?)`,
+    [
+      [randomUUID(), topicOne, ids.abebe, 'Ask for the title deed, a recent map from the sub city and the owner ID. Check the deed at the land office before any payment. Never pay a deposit without a written agreement.', daysAgo(5)],
+      [randomUUID(), topicOne, ids.sara, 'Also confirm there is no bank loan on the property and that service charges are paid. Use a lawyer you chose yourself, not the seller agent.', daysAgo(4)],
+      [randomUUID(), topicOne, ids.buyer, 'Thank you both. I will visit the land office this week before I pay anything.', daysAgo(2)],
+      [randomUUID(), topicTwo, ids.daniel, 'For two children I would pick CMC. The schools are close, streets are calmer and you get more space for the budget. The drive to Kazanchis is about 30 minutes outside rush hour.', daysAgo(2)],
+    ]
+  );
+
+  insertMany(
+    db,
+    `INSERT INTO inquiries (id, property_id, agent_id, buyer_id, name, email, phone, message, kind, preferred_date, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+    [
+      [randomUUID(), propertyRows[0].id, propertyRows[0].agent_id, ids.buyer, 'Hanna Girma', 'buyer@addisbalebet.com', '+251911000002', 'Is the Bole apartment still available? I would like to see it this Saturday morning.', 'tour', daysAhead(3), 'new', daysAgo(2)],
+    ]
+  );
+
+  db.prepare(`INSERT INTO subscriptions (id, user_id, plan_code, status, current_period_end) VALUES (?,?,?,?,?)`).run(
+    randomUUID(), ids.abebe, 'premium', 'active', daysAhead(20)
+  );
+  db.prepare(`INSERT INTO payments (id, user_id, amount, provider, status, ref, created_at) VALUES (?,?,?,?,?,?,?)`).run(
+    randomUUID(), ids.abebe, 999, 'chapa', 'completed', 'DEMO-1001', daysAgo(10)
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Helpers                                                             */
+/* ------------------------------------------------------------------ */
+
+function parseProperty(row: Row): DbProperty | null {
+  if (!row) return null;
+  return {
+    ...row,
+    features: JSON.parse(row.features || '[]'),
+    images: JSON.parse(row.images || '[]'),
+    featured: Boolean(row.featured),
+  } as DbProperty;
+}
+
+export type PropertyFilter = {
+  listingType?: string;
+  q?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  bedrooms?: number;
+  propertyType?: string;
+  subCity?: string;
+  status?: string;
+  ownerId?: string;
+  agentId?: string;
+  featured?: boolean;
+  sort?: string;
+  limit?: number;
+};
+
+export function listProperties(filter: PropertyFilter = {}): DbProperty[] {
+  const db = getDb();
+  const where: string[] = [];
+  const args: any[] = [];
+
+  if (filter.status === 'all') {
+    // no status filter
+  } else if (filter.status) { where.push('p.status = ?'); args.push(filter.status); }
+  else { where.push("p.status = 'available'"); }
+  if (filter.listingType) { where.push('p.listing_type = ?'); args.push(filter.listingType); }
+  if (filter.propertyType) { where.push('p.property_type = ?'); args.push(filter.propertyType); }
+  if (filter.subCity) { where.push('p.sub_city = ?'); args.push(filter.subCity); }
+  if (filter.minPrice) { where.push('p.price >= ?'); args.push(filter.minPrice); }
+  if (filter.maxPrice) { where.push('p.price <= ?'); args.push(filter.maxPrice); }
+  if (filter.bedrooms) { where.push('p.bedrooms >= ?'); args.push(filter.bedrooms); }
+  if (filter.ownerId) { where.push('p.owner_id = ?'); args.push(filter.ownerId); }
+  if (filter.agentId) { where.push('p.agent_id = ?'); args.push(filter.agentId); }
+  if (filter.featured) where.push('p.featured = 1');
+  if (filter.q) {
+    where.push('(p.title LIKE ? OR p.description LIKE ? OR p.address LIKE ? OR p.sub_city LIKE ?)');
+    const like = `%${filter.q}%`;
+    args.push(like, like, like, like);
+  }
+
+  const order = filter.sort === 'price_asc' ? 'p.price ASC'
+    : filter.sort === 'price_desc' ? 'p.price DESC'
+    : filter.sort === 'beds' ? 'p.bedrooms DESC'
+    : 'p.featured DESC, p.created_at DESC';
+
+  const sql = `
+    SELECT p.*, u.full_name AS agent_name, u.avatar_url AS agent_avatar, u.phone AS agent_phone
+    FROM properties p LEFT JOIN users u ON u.id = p.agent_id
+    WHERE ${where.join(' AND ')}
+    ORDER BY ${order}
+    LIMIT ?`;
+  args.push(filter.limit ?? 60);
+  return (db.prepare(sql).all(...args) as Row[]).map(parseProperty) as DbProperty[];
+}
+
+export function getProperty(id: string, opts: { track?: boolean; viewerId?: string | null } = {}): (DbProperty & { views: number }) | null {
+  const db = getDb();
+  const row = db.prepare(`
+    SELECT p.*, u.full_name AS agent_name, u.avatar_url AS agent_avatar, u.phone AS agent_phone,
+           u.email AS agent_email, u.agency AS agent_agency, u.license_number AS agent_license,
+           u.bio AS agent_bio, u.id AS agent_user_id
+    FROM properties p LEFT JOIN users u ON u.id = p.agent_id
+    WHERE p.id = ?`).get(id) as Row | undefined;
+  if (!row) return null;
+  if (opts.track) {
+    db.prepare('INSERT INTO property_views (id, property_id, viewer_id) VALUES (?,?,?)')
+      .run(randomUUID(), id, opts.viewerId ?? null);
+  }
+  const views = db.prepare('SELECT COUNT(*) AS n FROM property_views WHERE property_id = ?').get(id) as Row;
+  return { ...(parseProperty(row) as DbProperty), views: Number(views.n) };
+}
+
+export function createProperty(input: {
+  title: string; description: string; property_type: string; listing_type: string;
+  price: number; bedrooms?: number; bathrooms?: number; area_sqm?: number;
+  address?: string; sub_city?: string; city?: string; features?: string[];
+  images?: string[]; tour_url?: string; owner_id: string; featured?: boolean;
+}) {
+  const db = getDb();
+  const id = randomUUID();
+  const owner = db.prepare('SELECT id, role FROM users WHERE id = ?').get(input.owner_id) as Row | undefined;
+  const agentId = owner && owner.role === 'agent' ? owner.id : null;
+  db.prepare(`INSERT INTO properties
+    (id, title, description, property_type, listing_type, status, price, bedrooms, bathrooms, area_sqm, address, sub_city, city, features, images, tour_url, owner_id, agent_id, featured)
+    VALUES (?,?,?,?,?,'pending',?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    id, input.title, input.description, input.property_type, input.listing_type, input.price,
+    input.bedrooms ?? 0, input.bathrooms ?? 0, input.area_sqm ?? 0, input.address ?? '',
+    input.sub_city ?? '', input.city ?? 'Addis Ababa', JSON.stringify(input.features ?? []),
+    JSON.stringify(input.images ?? []), input.tour_url ?? null, input.owner_id, agentId, input.featured ? 1 : 0
+  );
+  return getProperty(id);
+}
+
+export function setPropertyStatus(id: string, status: string) {
+  const db = getDb();
+  db.prepare("UPDATE properties SET status = ?, updated_at = datetime('now') WHERE id = ?").run(status, id);
+  return getProperty(id);
+}
+
+export function listAgents() {
+  const db = getDb();
+  const rows = db.prepare(`
+    SELECT u.id, u.full_name, u.email, u.phone, u.agency, u.bio, u.avatar_url, u.license_number,
+           (SELECT COUNT(*) FROM properties p WHERE p.agent_id = u.id AND p.status = 'available') AS listings
+    FROM users u WHERE u.role = 'agent' ORDER BY listings DESC`).all() as Row[];
+  return rows;
+}
+
+export function getAgent(id: string): Record<string, any> | null {
+  const db = getDb();
+  const row = db.prepare(`
+    SELECT u.id, u.full_name, u.email, u.phone, u.agency, u.bio, u.avatar_url, u.license_number, u.created_at,
+      (SELECT COUNT(*) FROM properties p WHERE p.agent_id = u.id AND p.status = 'available') AS listings
+    FROM users u WHERE u.id = ? AND u.role = 'agent'`).get(id) as Row | undefined;
+  if (!row) return null;
+  return { ...row, properties: listProperties({ agentId: id }) };
+}
+
+export function createInquiry(input: {
+  property_id: string; agent_id?: string | null; buyer_id?: string | null; name: string;
+  email: string; phone?: string; message: string; kind?: string; preferred_date?: string;
+}) {
+  const db = getDb();
+  const id = randomUUID();
+  db.prepare(`INSERT INTO inquiries (id, property_id, agent_id, buyer_id, name, email, phone, message, kind, preferred_date, status)
+    VALUES (?,?,?,?,?,?,?,?,?,?,'new')`).run(
+    id, input.property_id, input.agent_id ?? null, input.buyer_id ?? null, input.name, input.email,
+    input.phone ?? null, input.message, input.kind ?? 'contact', input.preferred_date ?? null
+  );
+  return id;
+}
+
+export function getInquiry(id: string): Record<string, any> | null {
+  const db = getDb();
+  const row = db.prepare(`
+    SELECT i.*, p.title AS property_title, p.images AS property_images, p.owner_id,
+           p.agent_id AS property_agent_id
+    FROM inquiries i LEFT JOIN properties p ON p.id = i.property_id WHERE i.id = ?`).get(id) as Row | undefined;
+  if (!row) return null;
+  const messages = db.prepare(`
+    SELECT m.*, u.full_name AS sender_name, u.role AS sender_role
+    FROM messages m LEFT JOIN users u ON u.id = m.sender_id
+    WHERE m.inquiry_id = ? ORDER BY m.created_at ASC`).all(id) as Row[];
+  return { ...row, images: JSON.parse(row.property_images || '[]'), messages };
+}
+
+export function addMessage(inquiryId: string, senderId: string, body: string) {
+  const db = getDb();
+  db.prepare('INSERT INTO messages (id, inquiry_id, sender_id, body) VALUES (?,?,?,?)')
+    .run(randomUUID(), inquiryId, senderId, body);
+}
+
+export function listInquiriesForUser(userId: string): Record<string, any>[] {
+  const db = getDb();
+  const rows = db.prepare(`
+    SELECT i.*, p.title AS property_title, p.images AS property_images, p.owner_id,
+           (SELECT COUNT(*) FROM messages m WHERE m.inquiry_id = i.id) AS message_count
+    FROM inquiries i LEFT JOIN properties p ON p.id = i.property_id
+    WHERE i.buyer_id = ? OR i.agent_id = ? OR p.owner_id = ?
+    ORDER BY i.created_at DESC`).all(userId, userId, userId) as Row[];
+  return rows.map((r) => ({ ...r, images: JSON.parse(r.property_images || '[]') }));
+}
+
+export function listInquiriesForAgent(agentId: string) {
+  const db = getDb();
+  const rows = db.prepare(`
+    SELECT i.*, p.title AS property_title FROM inquiries i
+    LEFT JOIN properties p ON p.id = i.property_id
+    WHERE i.agent_id = ? ORDER BY i.created_at DESC`).all(agentId) as Row[];
+  return rows;
+}
+
+export function canAccessInquiry(inquiryId: string, userId: string) {
+  const inquiry = getInquiry(inquiryId);
+  if (!inquiry) return false;
+  return inquiry.buyer_id === userId || inquiry.agent_id === userId || inquiry.owner_id === userId;
+}
+
+export function listThreads() {
+  return listInquiriesForUser;
+}
+
+export function listTopics(category?: string) {
+  const db = getDb();
+  const sql = `
+    SELECT t.*, u.full_name AS author_name, u.avatar_url AS author_avatar,
+      (SELECT COUNT(*) FROM forum_posts p WHERE p.topic_id = t.id) AS reply_count
+    FROM forum_topics t LEFT JOIN users u ON u.id = t.user_id
+    ${category && category !== 'all' ? 'WHERE t.category = ?' : ''}
+    ORDER BY t.pinned DESC, t.created_at DESC`;
+  const rows = (category && category !== 'all'
+    ? db.prepare(sql).all(category)
+    : db.prepare(sql).all()) as Row[];
+  return rows;
+}
+
+export function getTopic(id: string): Record<string, any> | null {
+  const db = getDb();
+  const topic = db.prepare(`
+    SELECT t.*, u.full_name AS author_name, u.avatar_url AS author_avatar, u.role AS author_role
+    FROM forum_topics t LEFT JOIN users u ON u.id = t.user_id WHERE t.id = ?`).get(id) as Row | undefined;
+  if (!topic) return null;
+  const posts = db.prepare(`
+    SELECT p.*, u.full_name AS author_name, u.avatar_url AS author_avatar, u.role AS author_role
+    FROM forum_posts p LEFT JOIN users u ON u.id = p.user_id
+    WHERE p.topic_id = ? ORDER BY p.created_at ASC`).all(id) as Row[];
+  return { ...topic, posts };
+}
+
+export function createTopic(input: { user_id: string; title: string; body: string; category: string }) {
+  const db = getDb();
+  const id = randomUUID();
+  db.prepare('INSERT INTO forum_topics (id, user_id, title, body, category) VALUES (?,?,?,?,?)')
+    .run(id, input.user_id, input.title, input.body, input.category);
+  return id;
+}
+
+export function createPost(input: { topic_id: string; user_id: string; body: string }) {
+  const db = getDb();
+  db.prepare('INSERT INTO forum_posts (id, topic_id, user_id, body) VALUES (?,?,?,?)')
+    .run(randomUUID(), input.topic_id, input.user_id, input.body);
+}
+
+export function listAds(slot?: string) {
+  const db = getDb();
+  const rows = (slot
+    ? db.prepare("SELECT * FROM ads WHERE status = 'active' AND slot = ? ORDER BY created_at DESC").all(slot)
+    : db.prepare("SELECT * FROM ads WHERE status = 'active' ORDER BY created_at DESC").all()) as Row[];
+  return rows;
+}
+
+export function listAllAds() {
+  return getDb().prepare('SELECT * FROM ads ORDER BY created_at DESC').all() as Row[];
+}
+
+export function createAd(input: { advertiser: string; title: string; body?: string; image_url?: string; link_url?: string; slot: string; price?: number }) {
+  const db = getDb();
+  db.prepare(`INSERT INTO ads (id, advertiser, title, body, image_url, link_url, slot, price, status)
+    VALUES (?,?,?,?,?,?,?,?,'pending')`).run(
+    randomUUID(), input.advertiser, input.title, input.body ?? '', input.image_url ?? null,
+    input.link_url ?? null, input.slot, input.price ?? 0
+  );
+}
+
+export function setAdStatus(id: string, status: string) {
+  getDb().prepare('UPDATE ads SET status = ? WHERE id = ?').run(status, id);
+}
+
+export function listPlans() {
+  const rows = getDb().prepare('SELECT * FROM plans ORDER BY price ASC').all() as Row[];
+  return rows.map((r) => ({ ...r, features: JSON.parse(r.features || '[]') }));
+}
+
+export function getPlan(code: string): Record<string, any> | null {
+  const row = getDb().prepare('SELECT * FROM plans WHERE code = ?').get(code) as Row | undefined;
+  return row ? { ...row, features: JSON.parse(row.features || '[]') } : null;
+}
+
+export function mySubscription(userId: string): Record<string, any> | null {
+  const row = getDb().prepare(`
+    SELECT s.*, p.name AS plan_name, p.features FROM subscriptions s
+    LEFT JOIN plans p ON p.code = s.plan_code
+    WHERE s.user_id = ? AND s.status = 'active'
+    ORDER BY s.started_at DESC LIMIT 1`).get(userId) as Row | undefined;
+  return row ? { ...row, features: JSON.parse(row.features || '[]') } : null;
+}
+
+function activatePlan(userId: string, planCode: string) {
+  const db = getDb();
+  db.prepare("UPDATE subscriptions SET status = 'cancelled' WHERE user_id = ? AND status = 'active'").run(userId);
+  const id = randomUUID();
+  db.prepare(`INSERT INTO subscriptions (id, user_id, plan_code, status, current_period_end)
+    VALUES (?,?,?,'active', datetime('now','+30 days'))`).run(id, userId, planCode);
+  return mySubscription(userId);
+}
+
+/** Free plan: switch at once, no payment row needed. */
+export function subscribe(userId: string, planCode: string, provider = 'chapa') {
+  const plan = getPlan(planCode);
+  if (!plan) return null;
+  if (plan.price > 0) {
+    getDb().prepare('INSERT INTO payments (id, user_id, amount, provider, status, ref, plan_code) VALUES (?,?,?,?,?,?,?)')
+      .run(randomUUID(), userId, plan.price, provider, 'completed', `SUB-${Date.now()}`, planCode);
+  }
+  return activatePlan(userId, planCode);
+}
+
+export function createPendingPayment(userId: string, planCode: string) {
+  const db = getDb();
+  const plan = getPlan(planCode);
+  if (!plan || plan.price <= 0) return null;
+  const id = randomUUID();
+  const ref = `AB-${planCode.toUpperCase()}-${Date.now()}-${randomBytes(3).toString('hex')}`;
+  db.prepare('INSERT INTO payments (id, user_id, amount, provider, status, ref, plan_code) VALUES (?,?,?,?,?,?,?)')
+    .run(id, userId, plan.price, 'chapa', 'pending', ref, planCode);
+  return { id, ref, amount: plan.price, plan_code: planCode, status: 'pending' } as Row;
+}
+
+export function getPaymentByRef(ref: string) {
+  return (getDb().prepare('SELECT * FROM payments WHERE ref = ?').get(ref) as Row | undefined) || null;
+}
+
+export function markPaymentFailed(ref: string) {
+  getDb().prepare("UPDATE payments SET status = 'failed' WHERE ref = ? AND status = 'pending'").run(ref);
+}
+
+/** Turn a verified Chapa payment into an active plan. Safe to call more than once. */
+export function completePayment(ref: string, chapaRef?: string) {
+  const db = getDb();
+  const payment = getPaymentByRef(ref);
+  if (!payment) return { ok: false as const, reason: 'not_found' as const };
+  if (payment.status === 'completed') return { ok: true as const, subscription: mySubscription(payment.user_id), payment };
+  if (payment.status !== 'pending') return { ok: false as const, reason: 'bad_status' as const };
+  db.prepare("UPDATE payments SET status = 'completed', chapa_ref = ? WHERE ref = ?").run(chapaRef || null, ref);
+  const subscription = activatePlan(payment.user_id, payment.plan_code);
+  return { ok: true as const, subscription, payment };
+}
+
+export function analyticsFor(userId: string) {
+  const db = getDb();
+  const props = db.prepare(`
+    SELECT p.id, p.title, p.price, p.status,
+      (SELECT COUNT(*) FROM property_views v WHERE v.property_id = p.id) AS views,
+      (SELECT COUNT(*) FROM inquiries i WHERE i.property_id = p.id) AS leads,
+      (SELECT COUNT(*) FROM saved_properties s WHERE s.property_id = p.id) AS saves
+    FROM properties p WHERE p.owner_id = ? OR p.agent_id = ?
+    ORDER BY views DESC`).all(userId, userId) as Row[];
+
+  const totals = props.reduce((acc, p) => ({
+    views: acc.views + Number(p.views),
+    leads: acc.leads + Number(p.leads),
+    saves: acc.saves + Number(p.saves),
+    listings: acc.listings + 1,
+  }), { views: 0, leads: 0, saves: 0, listings: 0 });
+
+  const daily = db.prepare(`
+    SELECT date(v.created_at) AS day, COUNT(*) AS views
+    FROM property_views v JOIN properties p ON p.id = v.property_id
+    WHERE (p.owner_id = ? OR p.agent_id = ?) AND v.created_at >= datetime('now','-13 days')
+    GROUP BY day ORDER BY day ASC`).all(userId, userId) as Row[];
+
+  return { properties: props, totals, daily };
+}
+
+export function adminOverview() {
+  const db = getDb();
+  const pending = db.prepare(`
+    SELECT p.*, u.full_name AS owner_name, u.email AS owner_email
+    FROM properties p LEFT JOIN users u ON u.id = p.owner_id
+    WHERE p.status = 'pending' ORDER BY p.created_at DESC`).all() as Row[];
+  const users = db.prepare('SELECT id, email, full_name, role, created_at FROM users ORDER BY created_at DESC').all() as Row[];
+  const revenue = db.prepare("SELECT COALESCE(SUM(amount),0) AS total FROM payments WHERE status = 'completed'").get() as Row;
+  const counts = db.prepare(`SELECT
+      (SELECT COUNT(*) FROM properties) AS properties,
+      (SELECT COUNT(*) FROM users) AS users,
+      (SELECT COUNT(*) FROM forum_topics) AS topics,
+      (SELECT COUNT(*) FROM inquiries) AS leads`).get() as Row;
+  return {
+    pending: pending.map(parseProperty),
+    users,
+    revenue: Number(revenue.total),
+    counts,
+    ads: listAllAds(),
+  };
+}
+
+export function deleteProperty(id: string) {
+  const db = getDb();
+  db.prepare('DELETE FROM property_views WHERE property_id = ?').run(id);
+  db.prepare('DELETE FROM saved_properties WHERE property_id = ?').run(id);
+  db.prepare('DELETE FROM properties WHERE id = ?').run(id);
+}
+
+export function stats() {
+  const db = getDb();
+  return db.prepare(`SELECT
+      (SELECT COUNT(*) FROM properties WHERE status='available') AS properties,
+      (SELECT COUNT(*) FROM users WHERE role='agent') AS agents,
+      (SELECT COUNT(*) FROM forum_topics) AS topics`).get() as Row;
+}
+
+export function findUserByEmail(email: string) {
+  return getDb().prepare('SELECT * FROM users WHERE lower(email) = lower(?)').get(email) as Row | undefined;
+}
+
+export function findUserById(id: string) {
+  const row = getDb().prepare('SELECT * FROM users WHERE id = ?').get(id) as Row | undefined;
+  if (!row) return null;
+  const { password_hash, ...safe } = row;
+  return safe;
+}
+
+export function createUser(input: { email: string; full_name: string; password: string; phone?: string; role?: string }) {
+  const db = getDb();
+  const id = randomUUID();
+  db.prepare('INSERT INTO users (id, email, full_name, phone, password_hash, role) VALUES (?,?,?,?,?,?)')
+    .run(id, input.email.toLowerCase(), input.full_name, input.phone ?? null, hashPassword(input.password), input.role ?? 'user');
+  return findUserById(id);
+}
+
+export function verifyPassword(hash: string, password: string) {
+  const [salt, stored] = String(hash).split(':');
+  if (!salt || !stored) return false;
+  const check = scryptSync(password, salt, 64).toString('hex');
+  return check === stored;
+}
+
+export function toggleSaved(userId: string, propertyId: string) {
+  const db = getDb();
+  const existing = db.prepare('SELECT 1 FROM saved_properties WHERE user_id = ? AND property_id = ?').get(userId, propertyId);
+  if (existing) {
+    db.prepare('DELETE FROM saved_properties WHERE user_id = ? AND property_id = ?').run(userId, propertyId);
+    return false;
+  }
+  db.prepare('INSERT INTO saved_properties (user_id, property_id) VALUES (?,?)').run(userId, propertyId);
+  return true;
+}
+
+export function listSaved(userId: string) {
+  const db = getDb();
+  const rows = db.prepare(`
+    SELECT p.* FROM saved_properties s JOIN properties p ON p.id = s.property_id
+    WHERE s.user_id = ? ORDER BY s.created_at DESC`).all(userId) as Row[];
+  return rows.map(parseProperty);
+}

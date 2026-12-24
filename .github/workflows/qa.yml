@@ -1,0 +1,68 @@
+name: QA bot
+
+# Runs the QA bot after each change.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  qa:
+    name: Check the site
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+      AUTH_SECRET: qa-only-secret
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Check TypeScript
+        run: npx tsc --noEmit
+
+      - name: Build the site
+        run: npm run build
+
+      - name: Start the site
+        run: |
+          nohup npm run start -- --port 3000 > server.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf -o /dev/null http://localhost:3000/; then
+              echo "The site is up."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "The site did not start."
+          cat server.log
+          exit 1
+
+      - name: Run the QA bot
+        run: npm run qa -- --write
+
+      - name: Add the report to the run page
+        if: always()
+        run: |
+          if [ -f qa-report.md ]; then
+            cat qa-report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Keep the server log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-report
+          path: |
+            qa-report.md
+            server.log
+          if-no-files-found: warn

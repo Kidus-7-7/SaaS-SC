@@ -1,162 +1,132 @@
-'use client';
-
-import { Suspense, useState } from 'react';
-import { PropertyFilters } from '@/components/properties/PropertyFilters';
-import { useParams } from 'next/navigation';
-import { PropertyList } from '@/components/properties/PropertyList';
-import { PropertyMap } from '@/components/properties/PropertyMap';
+import Link from 'next/link';
+import { listProperties } from '@/lib/db';
+import { PropertyCard } from '@/components/property-card';
+import { AdSlot } from '@/components/ad-slot';
 import { Button } from '@/components/ui/button';
-import { Sheet, SheetContent as ImportedSheetContent, SheetTrigger, SheetTitle } from '@/components/ui/sheet';
-import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { MapPin, Search, SlidersHorizontal } from 'lucide-react';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from '@/components/ui/label';
 
-export default function PropertiesPage() {
-  const params = useParams();
-  const rawType = params.type as string;
-  const type = rawType === 'buy' ? 'sale' : 'rent';
-  
-  const [view, setView] = useState<'map' | 'list'>('list');
-  const [filters, setFilters] = useState({
-    bedrooms: 'any',
-    bathrooms: 'any',
-    exactMatch: false
+const SUB_CITIES = ['Bole', 'CMC', 'Kirkos', 'Yeka', 'Sarbet', 'Nifas Silk-Lafto', 'Addis Ketema'];
+const TYPES = ['house', 'apartment', 'villa', 'commercial', 'land'];
+
+export default async function ListPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ type: string }>;
+  searchParams: Promise<Record<string, string | undefined>>;
+}) {
+  const { type } = await params;
+  const sp = await searchParams;
+  const listingType = type === 'rent' ? 'rent' : 'sale';
+
+  const num = (key: string) => (sp[key] ? Number(sp[key]) : undefined);
+  const properties = listProperties({
+    listingType,
+    q: sp.q,
+    propertyType: sp.property_type,
+    subCity: sp.sub_city,
+    minPrice: num('min_price'),
+    maxPrice: num('max_price'),
+    bedrooms: num('bedrooms'),
+    sort: sp.sort,
   });
 
-  const handleFilterChange = (key: string, value: string | boolean) => {
-    setFilters(prev => ({
-      ...prev,
-      [key]: value
-    }));
-  };
+  const activeFilters = Object.entries(sp).filter(([, v]) => v).length;
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Search Header */}
-      <div className="sticky top-0 z-10 bg-white border-b shadow-sm">
-        <div className="container mx-auto py-4">
-          <div className="flex items-center gap-4">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" />
-              <Input 
-                placeholder="Search by location, property type, or keyword..." 
-                className="pl-10"
-              />
-            </div>
-            <Select defaultValue="price">
-              <SelectTrigger className="w-[160px]">
-                <SelectValue placeholder="Sort by" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="price">Price</SelectItem>
-                <SelectItem value="date">Newest</SelectItem>
-                <SelectItem value="beds">Beds</SelectItem>
-                <SelectItem value="baths">Baths</SelectItem>
-              </SelectContent>
-            </Select>
-            <Sheet>
-              <SheetTrigger asChild>
-                <Button variant="outline" size="icon">
-                  <SlidersHorizontal className="h-4 w-4" />
-                </Button>
-              </SheetTrigger>
-              <ImportedSheetContent>
-                <SheetTitle className="text-lg font-semibold mb-4">Filters</SheetTitle>
-                <PropertyFilters />
-              </ImportedSheetContent>
-            </Sheet>
-            <Button 
-              variant={view === 'map' ? 'default' : 'outline'}
-              onClick={() => setView(view === 'map' ? 'list' : 'map')}
-            >
-              {view === 'map' ? 'Show List' : 'Show Map'}
-            </Button>
-          </div>
-        </div>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="mb-6">
+        <h1 className="text-3xl font-bold">
+          {listingType === 'rent' ? 'Homes for rent' : 'Homes for sale'} in Ethiopia
+        </h1>
+        <p className="text-gray-600 mt-1">{properties.length} properties found</p>
       </div>
 
-      {/* Filters */}
-      <div className="border-b bg-muted/50">
-        <div className="container mx-auto py-4">
-          <div className="flex flex-wrap gap-6">
-            {/* Bedrooms Filter */}
-            <div className="space-y-2">
-              <Label>Number of Bedrooms</Label>
-              <Select onValueChange={(value) => handleFilterChange('bedrooms', value)}>
-                <SelectTrigger className="w-[120px]">
-                  <SelectValue placeholder="Any" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="any">Any</SelectItem>
-                  <SelectItem value="1">1+</SelectItem>
-                  <SelectItem value="2">2+</SelectItem>
-                  <SelectItem value="3">3+</SelectItem>
-                  <SelectItem value="4">4+</SelectItem>
-                  <SelectItem value="5">5+</SelectItem>
-                </SelectContent>
-              </Select>
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
+        <aside className="lg:col-span-1">
+          <form method="get" className="rounded-lg border p-5 space-y-4 bg-white">
+            <div>
+              <Label htmlFor="q">Keyword</Label>
+              <Input id="q" name="q" defaultValue={sp.q || ''} placeholder="Bole, villa, garden..." />
             </div>
-
-            {/* Bathrooms Filter */}
-            <div className="space-y-2">
-              <Label>Number of Bathrooms</Label>
-              <Select onValueChange={(value) => handleFilterChange('bathrooms', value)}>
-                <SelectTrigger className="w-[120px]">
-                  <SelectValue placeholder="Any" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="any">Any</SelectItem>
-                  <SelectItem value="1">1+</SelectItem>
-                  <SelectItem value="1.5">1.5+</SelectItem>
-                  <SelectItem value="2">2+</SelectItem>
-                  <SelectItem value="3">3+</SelectItem>
-                  <SelectItem value="4">4+</SelectItem>
-                </SelectContent>
-              </Select>
+            <div>
+              <Label htmlFor="sub_city">Sub city</Label>
+              <select id="sub_city" name="sub_city" defaultValue={sp.sub_city || ''} className="mt-1 rounded-md border p-2 text-sm">
+                <option value="">Any area</option>
+                {SUB_CITIES.map((city) => <option key={city} value={city}>{city}</option>)}
+              </select>
             </div>
-
-            {/* Exact Match Checkbox */}
-            <div className="flex items-end gap-2">
-              <div className="flex items-center space-x-2">
-                <Checkbox 
-                  id="exactMatch" 
-                  checked={filters.exactMatch}
-                  onCheckedChange={(checked) => handleFilterChange('exactMatch', !!checked)}
-                />
-                <label
-                  htmlFor="exactMatch"
-                  className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                >
-                  Use exact match
-                </label>
+            <div>
+              <Label htmlFor="property_type">Property type</Label>
+              <select id="property_type" name="property_type" defaultValue={sp.property_type || ''} className="mt-1 rounded-md border p-2 text-sm capitalize">
+                <option value="">Any type</option>
+                {TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label htmlFor="min_price">Min price</Label>
+                <Input id="min_price" name="min_price" type="number" defaultValue={sp.min_price || ''} placeholder="0" />
+              </div>
+              <div>
+                <Label htmlFor="max_price">Max price</Label>
+                <Input id="max_price" name="max_price" type="number" defaultValue={sp.max_price || ''} placeholder="Any" />
               </div>
             </div>
-          </div>
-        </div>
-      </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <Label htmlFor="bedrooms">Bedrooms</Label>
+                <select id="bedrooms" name="bedrooms" defaultValue={sp.bedrooms || ''} className="mt-1 rounded-md border p-2 text-sm">
+                  <option value="">Any</option>
+                  {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}+</option>)}
+                </select>
+              </div>
+              <div>
+                <Label htmlFor="sort">Sort</Label>
+                <select id="sort" name="sort" defaultValue={sp.sort || ''} className="mt-1 rounded-md border p-2 text-sm">
+                  <option value="">Newest</option>
+                  <option value="price_asc">Price low to high</option>
+                  <option value="price_desc">Price high to low</option>
+                  <option value="beds">Most bedrooms</option>
+                </select>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <Button type="submit" className="flex-1">Apply filters</Button>
+              {activeFilters > 0 && (
+                <Link href={`/properties/list/${type}`}><Button variant="outline" type="button">Clear</Button></Link>
+              )}
+            </div>
+          </form>
 
-      {/* Main Content */}
-      <div className="container mx-auto py-8">
-        {view === 'map' ? (
-          <div className="h-[calc(100vh-200px)] rounded-lg overflow-hidden">
-            <Suspense fallback={<div>Loading map...</div>}>
-              <PropertyMap />
-            </Suspense>
+          <div className="mt-6 space-y-4">
+            <AdSlot slot="list" />
+            <div className="rounded-lg border p-4 text-sm text-gray-600">
+              <p className="font-medium text-gray-900 mb-1">Are you an agent?</p>
+              <p>Get a verified profile and see how many people view your listings.</p>
+              <Link href="/pricing" className="mt-2 inline-block font-medium underline">See plans</Link>
+            </div>
           </div>
-        ) : (
-          <Suspense fallback={<div>Loading properties...</div>}>
-            <PropertyList type={type} filters={filters} />
-          </Suspense>
-        )}
+        </aside>
+
+        <div className="lg:col-span-3">
+          {properties.length === 0 ? (
+            <div className="rounded-lg border p-10 text-center">
+              <p className="font-medium">No property matches these filters.</p>
+              <p className="text-gray-600 mt-1">Try a wider price range or another area.</p>
+              <Link href={`/properties/list/${type}`} className="inline-block mt-4">
+                <Button variant="outline">Show all listings</Button>
+              </Link>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+              {properties.map((property) => (
+                <PropertyCard key={property.id} property={property} />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

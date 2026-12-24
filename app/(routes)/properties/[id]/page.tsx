@@ -1,102 +1,175 @@
-'use client';
-
-import { useEffect, useState } from 'react';
-import { notFound } from 'next/navigation';
+import Link from 'next/link';
 import Image from 'next/image';
-import { Bed, Bath, Square, MapPin } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
+import { notFound } from 'next/navigation';
+import { Bed, Bath, Square, MapPin, PlayCircle, CalendarDays, ShieldCheck } from 'lucide-react';
+import { getProperty, listProperties } from '@/lib/db';
+import { getSessionUser } from '@/lib/auth';
 import { formatCurrency } from '@/lib/utils/format';
-import { Property } from '@/lib/types/property';
-import { useParams } from 'next/navigation';
+import { ContactForm } from '@/components/property/contact-form';
+import { SaveButton } from '@/components/property/save-button';
+import { PropertyCard } from '@/components/property-card';
 
-export default function PropertyDetailsPage() {
-  const [property, setProperty] = useState<Property | null>(null);
-  const [error, setError] = useState<Error | null>(null);
-  const [loading, setLoading] = useState(true);
-  const params = useParams();
+export default async function PropertyPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const user = await getSessionUser();
+  const property = getProperty(id, { track: true, viewerId: user?.id ?? null });
+  if (!property) notFound();
 
-  useEffect(() => {
-    const fetchProperty = async () => {
-      try {
-        const res = await fetch(`/api/properties/${params.id}`);
-        if (!res.ok) {
-          throw new Error(`Failed to fetch property data: ${res.status}`);
-        }
-        const data = await res.json();
-        setProperty(data);
-      } catch (err) {
-        setError(err as Error);
-      } finally {
-        setLoading(false);
-      }
-    };
+  const similar = listProperties({ subCity: property.sub_city, limit: 4 })
+    .filter((p: any) => p.id !== property.id)
+    .slice(0, 3);
 
-    fetchProperty();
-  }, [params.id]);
-
-  if (loading) return <div>Loading...</div>;
-  if (error) return <div>Error: {error.message}</div>;
-  if (!property) return notFound();
+  const comparables = listProperties({ subCity: property.sub_city, propertyType: property.property_type, limit: 30 })
+    .filter((p: any) => p.area_sqm > 0);
+  const estimate = comparables.length
+    ? Math.round(
+        (property.area_sqm || 0) *
+          (comparables.reduce((sum: number, p: any) => sum + p.price / p.area_sqm, 0) / comparables.length)
+      )
+    : null;
 
   return (
-    <div className="container mx-auto py-8">
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
-        {/* Main Content */}
-        <div className="md:col-span-8">
-          <h1 className="text-3xl font-bold mb-4">{property.title}</h1>
-          <div className="relative h-[400px] rounded-lg overflow-hidden mb-6">
-            <Image
-              src={property.images[0] || '/placeholder-property.jpg'}
-              alt={property.title}
-              fill
-              className="object-cover"
-            />
-          </div>
-          <div className="grid grid-cols-4 gap-4 mb-6">
-            <div className="flex items-center gap-2">
-              <Bed className="h-5 w-5" />
-              <span>{property.bedrooms} Beds</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Bath className="h-5 w-5" />
-              <span>{property.bathrooms} Baths</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Square className="h-5 w-5" />
-              <span>{property.area} sqft</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <MapPin className="h-5 w-5" />
-              <span>{property.location.address}</span>
-            </div>
-          </div>
-          <Card>
-            <CardContent className="p-6">
-              <h2 className="text-2xl font-semibold mb-4">Description</h2>
-              <p className="text-gray-600">{property.description}</p>
-            </CardContent>
-          </Card>
-        </div>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <Link href={`/properties/list/${property.listing_type === 'rent' ? 'rent' : 'buy'}`} className="text-sm text-gray-600 hover:underline">
+        ← Back to listings
+      </Link>
 
-        {/* Sidebar */}
-        <div className="md:col-span-4">
-          <Card>
-            <CardContent className="p-6">
-              <div className="text-3xl font-bold mb-4">
-                {formatCurrency(property.price)}
-              </div>
-              <div className="space-y-4">
-                <button className="w-full bg-blue-600 text-white py-2 px-4 rounded-lg hover:bg-blue-700">
-                  Contact Agent
-                </button>
-                <button className="w-full border border-blue-600 text-blue-600 py-2 px-4 rounded-lg hover:bg-blue-50">
-                  Schedule Viewing
-                </button>
-              </div>
-            </CardContent>
-          </Card>
+      <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold">{property.title}</h1>
+          <p className="mt-2 flex items-center text-gray-600">
+            <MapPin className="h-4 w-4 mr-1" />{' '}
+            {[property.address, property.sub_city, property.city]
+              .filter((part, index, all) => part && (index === 0 || !String(all[0]).includes(part)))
+              .join(', ')}
+          </p>
+        </div>
+        <div className="text-right">
+          <p className="text-3xl font-bold">{formatCurrency(property.price)}</p>
+          <p className="text-sm text-gray-600">{property.listing_type === 'rent' ? 'per month' : 'sale price'} · {property.views} views</p>
         </div>
       </div>
+
+      <div className="mt-6 grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="lg:col-span-2 space-y-6">
+          <div className="relative h-[320px] md:h-[420px] rounded-lg overflow-hidden bg-gray-100">
+            {property.images?.[0] ? (
+              <Image src={property.images[0]} alt={property.title} fill className="object-cover" priority />
+            ) : (
+              <div className="h-full flex items-center justify-center text-gray-400">No image provided</div>
+            )}
+          </div>
+
+          {property.images?.length > 1 && (
+            <div className="grid grid-cols-4 gap-3">
+              {property.images.slice(1, 5).map((image: string, index: number) => (
+                <div key={index} className="relative h-24 rounded overflow-hidden bg-gray-100">
+                  <Image src={image} alt={`${property.title} ${index + 2}`} fill className="object-cover" />
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 rounded-lg border p-4">
+            <div className="flex items-center gap-2"><Bed className="h-5 w-5" /><span>{property.bedrooms} bedrooms</span></div>
+            <div className="flex items-center gap-2"><Bath className="h-5 w-5" /><span>{property.bathrooms} baths</span></div>
+            <div className="flex items-center gap-2"><Square className="h-5 w-5" /><span>{property.area_sqm} m²</span></div>
+            <div className="flex items-center gap-2 capitalize"><ShieldCheck className="h-5 w-5" /><span>{property.property_type}</span></div>
+          </div>
+
+          <section className="rounded-lg border p-6">
+            <h2 className="text-xl font-semibold mb-3">About this property</h2>
+            <p className="text-gray-700 whitespace-pre-line">{property.description}</p>
+            {property.features?.length > 0 && (
+              <>
+                <h3 className="font-semibold mt-5 mb-2">Features</h3>
+                <div className="flex flex-wrap gap-2">
+                  {property.features.map((feature: string) => (
+                    <span key={feature} className="rounded-full bg-gray-100 px-3 py-1 text-sm">{feature}</span>
+                  ))}
+                </div>
+              </>
+            )}
+          </section>
+
+          {property.tour_url && (
+            <section className="rounded-lg border p-6">
+              <h2 className="text-xl font-semibold mb-3 flex items-center gap-2">
+                <PlayCircle className="h-5 w-5" /> Virtual tour
+              </h2>
+              <div className="relative w-full aspect-video rounded overflow-hidden bg-black">
+                <iframe
+                  src={property.tour_url}
+                  title={`Virtual tour of ${property.title}`}
+                  className="absolute inset-0 w-full h-full"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              </div>
+            </section>
+          )}
+
+          {estimate && (
+            <section className="rounded-lg border p-6 bg-blue-50 border-blue-200">
+              <h2 className="text-lg font-semibold">Balebet Estimate</h2>
+              <p className="text-3xl font-bold mt-1">{formatCurrency(estimate)}</p>
+              <p className="text-sm text-gray-700 mt-2">
+                This is an indicative value built from {comparables.length} similar {property.property_type} listings in {property.sub_city}.
+                Use it as a starting point, not as a formal valuation.
+              </p>
+            </section>
+          )}
+        </div>
+
+        <aside className="space-y-6">
+          <div className="rounded-lg border p-5">
+            <h2 className="font-semibold mb-1">Listing agent</h2>
+            {property.agent_name ? (
+              <div className="flex items-center gap-3 mt-3">
+                {property.agent_avatar ? (
+                  <div className="relative h-12 w-12 rounded-full overflow-hidden bg-gray-100">
+                    <Image src={property.agent_avatar} alt={property.agent_name} fill className="object-cover" />
+                  </div>
+                ) : (
+                  <div className="h-12 w-12 rounded-full bg-gray-200 flex items-center justify-center font-semibold">
+                    {String(property.agent_name).charAt(0)}
+                  </div>
+                )}
+                <div>
+                  <Link href={`/agents/${property.agent_id}`} className="font-medium hover:underline">{property.agent_name}</Link>
+                  <p className="text-sm text-gray-600">{property.agent_agency}</p>
+                  {property.agent_license && <p className="text-xs text-gray-500">License {property.agent_license}</p>}
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm text-gray-600 mt-2">This listing is posted by the owner.</p>
+            )}
+
+            <div className="mt-5 space-y-3">
+              <ContactForm
+                propertyId={property.id}
+                agentName={property.agent_name || undefined}
+                defaultName={user?.full_name ?? ''}
+                defaultEmail={user?.email ?? ''}
+                loggedIn={Boolean(user)}
+              />
+              <SaveButton propertyId={property.id} loggedIn={Boolean(user)} />
+              <Link href="/pricing" className="flex items-center justify-center gap-2 text-xs text-gray-500 hover:underline">
+                <CalendarDays className="h-3 w-3" /> Agents: see how this listing performs
+              </Link>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      {similar.length > 0 && (
+        <section className="mt-14">
+          <h2 className="text-2xl font-bold mb-4">More in {property.sub_city}</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {similar.map((item: any) => <PropertyCard key={item.id} property={item} />)}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

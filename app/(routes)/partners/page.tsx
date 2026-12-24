@@ -1,178 +1,63 @@
-'use client';
+import Link from 'next/link';
+import { Handshake, Landmark, Paintbrush, Truck, Sofa, ShieldCheck } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
-import { useState } from 'react';
-import { motion } from 'framer-motion';
-import { Card } from '@/components/ui/card';
-import { Button } from '@/components/ui/button'; 
-import { ArrowRight, Building2, Home, Key, BadgeDollarSign, HardHat, Megaphone } from 'lucide-react';
-
-const partnerTypes = [
-  {
-    title: "Real Estate Agents & Brokers",
-    description: "Join our network of top real estate professionals. Get access to quality leads, advanced tools, and resources to grow your business.",
-    icon: Home,
-    benefits: [
-      "Connect with active buyers and sellers",
-      "Access advanced market insights",
-      "Premium listing placement",
-      "Dedicated support team"
-    ]
-  },
-  {
-    title: "Property Managers",
-    description: "Streamline your property management with our integrated solutions. Reach quality tenants and simplify operations.",
-    icon: Key,
-    benefits: [
-      "Automated property listings",
-      "Tenant screening tools",
-      "Maintenance request system",
-      "Financial reporting dashboard"
-    ]
-  },
-  {
-    title: "Property Owners & Landlords",
-    description: "List your properties, screen tenants, and manage your portfolio all in one place.",
-    icon: Building2,
-    benefits: [
-      "Direct tenant applications",
-      "Rent payment processing",
-      "Property performance analytics",
-      "Legal document templates"
-    ]
-  },
-  {
-    title: "Lenders & Loan Officers",
-    description: "Connect with motivated buyers and expand your lending business through our platform.",
-    icon: BadgeDollarSign,
-    benefits: [
-      "Pre-qualified lead generation",
-      "Loan application integration",
-      "Rate comparison tools",
-      "Mortgage calculator integration"
-    ]
-  },
-  {
-    title: "Builders & Developers",
-    description: "Showcase your new constructions and developments to millions of potential buyers.",
-    icon: HardHat,
-    benefits: [
-      "New construction showcase",
-      "Development progress tracking",
-      "Virtual tour integration",
-      "Pre-sale management tools"
-    ]
-  },
-  {
-    title: "Brands & Advertisers",
-    description: "Reach your target audience through our platform with precise targeting and analytics.",
-    icon: Megaphone,
-    benefits: [
-      "Targeted advertising options",
-      "Performance analytics",
-      "Brand safety controls",
-      "Multi-channel campaigns"
-    ]
-  }
+const categories = [
+  { icon: Landmark, title: 'Banks and microfinance', text: 'Mortgage and home loan offers shown beside listings.' },
+  { icon: ShieldCheck, title: 'Insurance', text: 'Property and contents cover for new owners.' },
+  { icon: Paintbrush, title: 'Renovation and paint', text: 'Reach buyers in the first weeks after a purchase.' },
+  { icon: Sofa, title: 'Furniture and fittings', text: 'Promote full room sets and delivery offers.' },
+  { icon: Truck, title: 'Movers and storage', text: 'Get leads from renters who are about to move.' },
+  { icon: Handshake, title: 'Agencies and developers', text: 'List a full project or place your agents on the platform.' },
 ];
 
 export default function PartnersPage() {
-  const [selectedType, setSelectedType] = useState<string | null>(null);
-
   return (
-    <div className="min-h-screen bg-gradient-to-b from-white to-gray-50">
-      {/* Hero Section */}
-      <div className="bg-primary/5 py-16 mb-12">
-        <div className="container mx-auto px-4">
-          <div className="max-w-3xl mx-auto text-center">
-            <h1 className="text-4xl md:text-5xl font-bold mb-6">
-              Partner With Us to Transform Real Estate
-            </h1>
-            <p className="text-xl text-gray-600 mb-8">
-              Join our network of industry professionals and access cutting-edge tools, 
-              quality leads, and resources to grow your business.
-            </p>
-          </div>
-        </div>
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+      <div className="max-w-3xl">
+        <h1 className="text-3xl font-bold">Partners</h1>
+        <p className="text-gray-600 mt-2">
+          A property move needs more than a listing. We work with the businesses that help a family settle into a new home.
+        </p>
       </div>
 
-      {/* Partner Types Grid */}
-      <div className="container mx-auto px-4 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {partnerTypes.map((type, index) => {
-            const Icon = type.icon;
-            return (
-              <motion.div
-                key={type.title}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.1 }}
-              >
-                <Card
-                  className={`h-full p-6 cursor-pointer transition-all duration-300 hover:shadow-lg ${
-                    selectedType === type.title ? 'ring-2 ring-primary' : ''
-                  }`}
-                  onClick={() => setSelectedType(type.title)}
-                >
-                  <div className="flex items-center mb-4">
-                    <div className="p-2 bg-primary/10 rounded-lg">
-                      <Icon className="w-6 h-6 text-primary" />
-                    </div>
-                  </div>
-                  <h3 className="text-xl font-semibold mb-3">{type.title}</h3>
-                  <p className="text-gray-600 mb-4">{type.description}</p>
-                  <div className="space-y-2">
-                    {type.benefits.map((benefit, i) => (
-                      <div key={i} className="flex items-start">
-                        <div className="flex-shrink-0 h-5 w-5 text-primary">
-                          <ArrowRight className="w-4 h-4" />
-                        </div>
-                        <span className="ml-2 text-sm text-gray-600">{benefit}</span>
-                      </div>
-                    ))}
-                  </div>
-                </Card>
-              </motion.div>
-            );
-          })}
-        </div>
-
-        {/* CTA Section */}
-        {selectedType && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mt-12 text-center"
-          >
-            <Button
-              size="lg"
-              className="text-white rounded-lg hover:bg-primary/90 transition-colors"
-              onClick={() => {
-                console.log(`Partnership application for: ${selectedType}`);
-              }}
-            >
-              Get Started as a Partner
-              <ArrowRight className="ml-2 w-5 h-5" />
-            </Button>
-            <p className="mt-4 text-gray-600">
-              Join thousands of successful partners growing their business with us
-            </p>
-          </motion.div>
-        )}
+      <div className="mt-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        {categories.map(({ icon: Icon, title, text }) => (
+          <div key={title} className="rounded-lg border p-5">
+            <Icon className="h-6 w-6" />
+            <h2 className="font-semibold mt-3">{title}</h2>
+            <p className="text-sm text-gray-600 mt-1">{text}</p>
+          </div>
+        ))}
       </div>
 
-      {/* Trust Indicators */}
-      <div className="bg-gray-50 py-16 mt-12">
-        <div className="container mx-auto px-4">
-          <div className="text-center">
-            <h2 className="text-2xl font-bold mb-8">Trusted by Industry Leaders</h2>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
-              {/* Add your partner logos here */}
-              <div className="h-12 bg-gray-200 rounded-lg animate-pulse"></div>
-              <div className="h-12 bg-gray-200 rounded-lg animate-pulse"></div>
-              <div className="h-12 bg-gray-200 rounded-lg animate-pulse"></div>
-              <div className="h-12 bg-gray-200 rounded-lg animate-pulse"></div>
-            </div>
+      <div className="mt-10 grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="rounded-lg border p-6">
+          <h2 className="text-xl font-semibold">Partner benefits</h2>
+          <ul className="mt-3 space-y-2 text-sm text-gray-700 list-disc list-inside">
+            <li>Placement on the pages buyers use most.</li>
+            <li>Monthly view and click report for your card.</li>
+            <li>Ad credits with the Business plan.</li>
+            <li>Co-branded content in the market notes.</li>
+          </ul>
+          <div className="mt-5 flex gap-3">
+            <Link href="/advertise"><Button>Book a placement</Button></Link>
+            <Link href="/pricing"><Button variant="outline">Business plan</Button></Link>
           </div>
+        </div>
+
+        <div className="rounded-lg border p-6 bg-gray-50">
+          <h2 className="text-xl font-semibold">Become a partner</h2>
+          <p className="text-sm text-gray-600 mt-2">
+            Send your company name, the service you offer and the cities you cover. Our partnerships team replies within
+            three working days.
+          </p>
+          <a href="mailto:partners@addisbalebet.com?subject=Partnership%20request" className="inline-block mt-4">
+            <Button variant="outline">partners@addisbalebet.com</Button>
+          </a>
+          <p className="text-xs text-gray-500 mt-4">
+            We review each partner for a valid trade licence before we show their offer.
+          </p>
         </div>
       </div>
     </div>
