@@ -1,7 +1,8 @@
 [build.environment]
-  NODE_VERSION = "20.11.1"
+  NODE_VERSION = "24"
 
 [build]
+  base = "/"
   command = "yarn install && yarn build"
   publish = ".next"
   functions = "netlify/functions"
