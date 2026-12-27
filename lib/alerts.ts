@@ -1,4 +1,4 @@
-import { markAlertEmailed, recordAlertsForProperty } from '@/lib/db';
+import { markAlertEmailed, recentlyAvailableProperties, recordAlertsForProperty } from '@/lib/db';
 import { emailConfigured, sendEmail } from '@/lib/email';
 import { formatCurrency } from '@/lib/utils/format';
 
@@ -46,4 +46,26 @@ export async function alertMatchingSearches(propertyId: string) {
   }
 
   return { matched: matches.length, sent, emailReady: emailConfigured(), reason: reasons[0] };
+}
+
+/**
+ * Run the alerts for every listing that went live in the last 30 days.
+ * The hourly timer and the cron route both use this.
+ */
+export async function runAllAlerts(days = 30) {
+  const listings = recentlyAvailableProperties(days);
+  let matched = 0;
+  let sent = 0;
+  let emailReady = false;
+  let reason: string | undefined;
+
+  for (const row of listings) {
+    const result = await alertMatchingSearches(String(row.id));
+    matched += result.matched;
+    sent += result.sent;
+    emailReady = result.emailReady;
+    if (!reason && result.reason) reason = result.reason;
+  }
+
+  return { checked: listings.length, matched, sent, emailReady, reason };
 }
