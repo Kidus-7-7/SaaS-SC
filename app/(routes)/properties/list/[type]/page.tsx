@@ -31,6 +31,7 @@ export default async function ListPage({
     minPrice: num('min_price'),
     maxPrice: num('max_price'),
     bedrooms: num('bedrooms'),
+    bathrooms: num('bathrooms'),
     sort: sp.sort,
   });
 
@@ -38,7 +39,7 @@ export default async function ListPage({
 
   const user = await getSessionUser();
   const savedFilters: Record<string, string> = { listing_type: listingType === 'rent' ? 'rent' : 'buy' };
-  for (const key of ['q', 'sub_city', 'property_type', 'min_price', 'max_price', 'bedrooms']) {
+  for (const key of ['q', 'sub_city', 'property_type', 'min_price', 'max_price', 'bedrooms', 'bathrooms']) {
     if (sp[key]) savedFilters[key] = String(sp[key]);
   }
   const canSaveSearch = Object.keys(savedFilters).length > 1;
@@ -103,14 +104,21 @@ export default async function ListPage({
                 </select>
               </div>
               <div>
-                <Label htmlFor="sort">Sort</Label>
-                <select id="sort" name="sort" defaultValue={sp.sort || ''} className="mt-1 rounded-md border p-2 text-sm">
-                  <option value="">Newest</option>
-                  <option value="price_asc">Price low to high</option>
-                  <option value="price_desc">Price high to low</option>
-                  <option value="beds">Most bedrooms</option>
+                <Label htmlFor="bathrooms">Bathrooms</Label>
+                <select id="bathrooms" name="bathrooms" defaultValue={sp.bathrooms || ''} className="mt-1 rounded-md border p-2 text-sm">
+                  <option value="">Any</option>
+                  {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}+</option>)}
                 </select>
               </div>
+            </div>
+            <div>
+              <Label htmlFor="sort">Sort</Label>
+              <select id="sort" name="sort" defaultValue={sp.sort || ''} className="mt-1 rounded-md border p-2 text-sm w-full">
+                <option value="">Newest</option>
+                <option value="price_asc">Price low to high</option>
+                <option value="price_desc">Price high to low</option>
+                <option value="beds">Most bedrooms</option>
+              </select>
             </div>
             <div className="flex gap-2">
               <Button type="submit" className="flex-1">Apply filters</Button>

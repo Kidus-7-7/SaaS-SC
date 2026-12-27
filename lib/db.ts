@@ -370,6 +370,7 @@ export type PropertyFilter = {
   minPrice?: number;
   maxPrice?: number;
   bedrooms?: number;
+  bathrooms?: number;
   propertyType?: string;
   subCity?: string;
   status?: string;
@@ -399,6 +400,7 @@ export function listProperties(filter: PropertyFilter = {}): DbProperty[] {
   if (filter.minPrice) { where.push('p.price >= ?'); args.push(filter.minPrice); }
   if (filter.maxPrice) { where.push('p.price <= ?'); args.push(filter.maxPrice); }
   if (filter.bedrooms) { where.push('p.bedrooms >= ?'); args.push(filter.bedrooms); }
+  if (filter.bathrooms) { where.push('p.bathrooms >= ?'); args.push(filter.bathrooms); }
   if (filter.ownerId) { where.push('p.owner_id = ?'); args.push(filter.ownerId); }
   if (filter.agentId) { where.push('p.agent_id = ?'); args.push(filter.agentId); }
   if (filter.featured) where.push('p.featured = 1');
@@ -819,6 +821,7 @@ export type SavedSearchFilters = {
   min_price?: number;
   max_price?: number;
   bedrooms?: number;
+  bathrooms?: number;
   q?: string;
   min_lat?: number;
   max_lat?: number;
@@ -860,6 +863,7 @@ export function propertyFilterFor(filters: SavedSearchFilters): PropertyFilter {
     minPrice: filters.min_price,
     maxPrice: filters.max_price,
     bedrooms: filters.bedrooms,
+    bathrooms: filters.bathrooms,
     minLat: filters.min_lat,
     maxLat: filters.max_lat,
     minLng: filters.min_lng,

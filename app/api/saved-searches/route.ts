@@ -9,7 +9,7 @@ import {
 } from '@/lib/db';
 
 const TEXT_KEYS = ['listing_type', 'sub_city', 'property_type', 'q'] as const;
-const NUMBER_KEYS = ['min_price', 'max_price', 'bedrooms', 'min_lat', 'max_lat', 'min_lng', 'max_lng'] as const;
+const NUMBER_KEYS = ['min_price', 'max_price', 'bedrooms', 'bathrooms', 'min_lat', 'max_lat', 'min_lng', 'max_lng'] as const;
 
 /** Keep only the filters we know, and only when they have a value. */
 function cleanFilters(input: unknown): SavedSearchFilters {
@@ -33,6 +33,7 @@ function nameFor(filters: SavedSearchFilters) {
   if (filters.property_type) parts.push(filters.property_type);
   if (filters.sub_city) parts.push(`in ${filters.sub_city}`);
   if (filters.bedrooms) parts.push(`${filters.bedrooms}+ beds`);
+  if (filters.bathrooms) parts.push(`${filters.bathrooms}+ baths`);
   if (filters.max_price) parts.push(`under ${filters.max_price}`);
   if (filters.q) parts.push(`"${filters.q}"`);
   if (filters.min_lat !== undefined) parts.push('on the map area');
