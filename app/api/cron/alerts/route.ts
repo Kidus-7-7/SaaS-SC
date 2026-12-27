@@ -26,15 +26,17 @@ async function run(request: Request) {
   let matched = 0;
   let sent = 0;
   let emailReady = false;
+  let reason: string | undefined;
 
   for (const row of listings) {
     const result = await alertMatchingSearches(String(row.id));
     matched += result.matched;
     sent += result.sent;
     emailReady = result.emailReady;
+    if (!reason && result.reason) reason = result.reason;
   }
 
-  return NextResponse.json({ checked: listings.length, matched, sent, emailReady });
+  return NextResponse.json({ checked: listings.length, matched, sent, emailReady, reason });
 }
 
 export async function GET(request: Request) {

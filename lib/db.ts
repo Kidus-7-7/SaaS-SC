@@ -933,13 +933,22 @@ export function recordAlertsForProperty(propertyId: string) {
     const id = randomUUID();
     const result = db.prepare('INSERT OR IGNORE INTO alert_messages (id, saved_search_id, property_id) VALUES (?,?,?)')
       .run(id, search.id, propertyId);
-    if (Number(result.changes) === 0) continue;
 
-    db.prepare("UPDATE saved_searches SET last_alert_at = datetime('now') WHERE id = ?").run(search.id);
+    let alertId: string = id;
+    if (Number(result.changes) === 0) {
+      // The match was recorded on an earlier run. Send it again only when the
+      // earlier mail did not go out, so a failed send is not lost.
+      const existing = db.prepare('SELECT id, emailed_at FROM alert_messages WHERE saved_search_id = ? AND property_id = ?')
+        .get(search.id, propertyId) as Row | undefined;
+      if (!existing || existing.emailed_at) continue;
+      alertId = String(existing.id);
+    } else {
+      db.prepare("UPDATE saved_searches SET last_alert_at = datetime('now') WHERE id = ?").run(search.id);
+    }
     const owner = findUserById(search.user_id);
     if (!owner) continue;
     created.push({
-      id,
+      id: alertId,
       search_name: search.name,
       user_id: search.user_id,
       user_email: String(owner.email),

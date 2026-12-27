@@ -13,6 +13,7 @@ function siteUrl() {
 export async function alertMatchingSearches(propertyId: string) {
   const matches = recordAlertsForProperty(propertyId);
   let sent = 0;
+  const reasons: string[] = [];
   const base = siteUrl();
 
   for (const match of matches) {
@@ -39,8 +40,10 @@ export async function alertMatchingSearches(propertyId: string) {
     if (result.ok) {
       markAlertEmailed(match.id);
       sent += 1;
+    } else if (result.reason) {
+      reasons.push(result.reason);
     }
   }
 
-  return { matched: matches.length, sent, emailReady: emailConfigured() };
+  return { matched: matches.length, sent, emailReady: emailConfigured(), reason: reasons[0] };
 }
