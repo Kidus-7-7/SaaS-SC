@@ -150,7 +150,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
                   type="tel"
                   required
                   placeholder="0911 234 567"
-                  pattern="[+0-9][0-9 ()-]{8,16}"
+                  pattern="[0-9+][0-9 ]{8,16}"
                   title="An Ethiopian mobile number, for example 0911 234 567"
                 />
                 <p className="mt-1 text-xs text-gray-500">We use it to contact you about your account. One number, one account.</p>
