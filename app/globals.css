@@ -244,6 +244,27 @@ input, select, textarea {
   background: #2563eb;
   transform: scale(1.12);
 }
+/* A pin that holds more than one home */
+.ab-cluster-pin span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: #1d4ed8;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+.ab-cluster-pin:hover span,
+.ab-cluster-pin-active span {
+  background: #111827;
+  transform: scale(1.1);
+}
 .ab-pin-picker-pin {
   background: transparent;
   border: 0;

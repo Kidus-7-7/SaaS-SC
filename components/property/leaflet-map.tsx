@@ -39,10 +39,18 @@ export type MapProps = {
   plain?: boolean;
 };
 
+/** How close two homes must be on screen before they share one pin. */
+const GROUP_PIXELS = 52;
+const ZOOM_TO_SPLIT = 17;
+
 function priceLabel(listing: MapListing) {
   return listing.listing_type === 'rent'
     ? `${Math.round(listing.price / 1000)}k/mo`
     : `${(listing.price / 1000000).toFixed(1)}M`;
+}
+
+function shortPrice(listing: MapListing) {
+  return `${formatCurrency(listing.price)}${listing.listing_type === 'rent' ? '/mo' : ''}`;
 }
 
 function escapeHtml(value: string) {
@@ -68,6 +76,23 @@ function popupHtml(listing: MapListing) {
     </div>`;
 }
 
+/** When several homes share a pin, the pin opens a short list of them. */
+function groupPopupHtml(items: MapListing[]) {
+  const rows = items
+    .slice(0, 8)
+    .map(
+      (listing) => `<a href="/properties/${listing.id}" style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;font-size:13px;text-decoration:none;color:#111827">
+        <span style="font-weight:700;white-space:nowrap">${escapeHtml(shortPrice(listing))}</span>
+        <span style="color:#4b5563;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(listing.title)}</span>
+      </a>`,
+    )
+    .join('');
+  const more = items.length > 8
+    ? `<div style="font-size:12px;color:#6b7280;margin-top:4px">and ${items.length - 8} more</div>`
+    : '';
+  return `<div style="width:240px"><div style="font-weight:700;margin-bottom:4px">${items.length} homes here</div>${rows}${more}<div style="font-size:12px;color:#6b7280;margin-top:6px">Zoom in to see each home.</div></div>`;
+}
+
 const BOX_KEYS = ['min_lat', 'max_lat', 'min_lng', 'max_lng'];
 const RADIUS_KEYS = ['near_lat', 'near_lng', 'radius_km'];
 
@@ -79,6 +104,21 @@ function facts(listing: MapListing) {
   return parts.join(' · ');
 }
 
+type Group = { ids: string[]; lat: number; lng: number; point: L.Point };
+
+/** Homes that sit within a few pixels of each other become one pin. */
+function groupHomes(instance: L.Map, listings: MapListing[]): Group[] {
+  const zoom = instance.getZoom();
+  const groups: Group[] = [];
+  for (const listing of listings) {
+    const point = instance.project(L.latLng(listing.lat, listing.lng), zoom);
+    const near = groups.find((group) => group.point.distanceTo(point) <= GROUP_PIXELS);
+    if (near) near.ids.push(listing.id);
+    else groups.push({ ids: [listing.id], lat: listing.lat, lng: listing.lng, point });
+  }
+  return groups;
+}
+
 export default function LeafletMap({ listings, center, zoom, filters, showList = true, plain = false }: MapProps) {
   const holder = useRef<HTMLDivElement | null>(null);
   const map = useRef<L.Map | null>(null);
@@ -88,10 +128,17 @@ export default function LeafletMap({ listings, center, zoom, filters, showList =
   const startKm = Number(filters.radius_km) > 0 ? Number(filters.radius_km) : 3;
   const [km, setKm] = useState(startKm);
   const [activeId, setActiveId] = useState<string | null>(null);
+  // The pins change as the visitor zooms, so the map keeps the zoom level here.
+  const [zoomLevel, setZoomLevel] = useState(zoom);
 
-  // One marker for each listing, so the list and the map can speak to each other.
+  // One marker for each pin. A pin can hold one home or a group of homes.
   const markers = useRef<Record<string, L.Marker>>({});
+  const markerTypes = useRef<Record<string, 'price' | 'group'>>({});
+  // Which pin holds each home, so the list can light it up.
+  const homePin = useRef<Record<string, string>>({});
   const cards = useRef<Record<string, HTMLAnchorElement | null>>({});
+  // The last set of results the map fitted itself to, so a zoom does not reset the view.
+  const fittedFor = useRef<string | null>(null);
 
   // The point the distance is measured from. The visitor moves it by clicking the map.
   const point = useRef<[number, number]>(
@@ -134,19 +181,37 @@ export default function LeafletMap({ listings, center, zoom, filters, showList =
   }, [plain]);
 
   const highlight = useCallback((id: string | null) => {
-    for (const [key, marker] of Object.entries(markers.current)) {
+    const key = id ? homePin.current[id] : undefined;
+    for (const [pinKey, marker] of Object.entries(markers.current)) {
       const element = marker.getElement();
       if (!element) continue;
-      if (key === id) {
-        element.classList.add('ab-price-pin-active');
-        marker.setZIndexOffset(1000);
-      } else {
-        element.classList.remove('ab-price-pin-active');
-        marker.setZIndexOffset(0);
-      }
+      const on = pinKey === key;
+      element.classList.toggle('ab-price-pin-active', on && markerTypes.current[pinKey] === 'price');
+      element.classList.toggle('ab-cluster-pin-active', on && markerTypes.current[pinKey] === 'group');
+      marker.setZIndexOffset(on ? 1000 : 0);
     }
     setActiveId(id);
   }, []);
+
+  const openHome = useCallback((listing: MapListing) => {
+    const instance = map.current;
+    if (!instance) return;
+    const key = homePin.current[listing.id];
+    const marker = key ? markers.current[key] : undefined;
+    const isAlone = key ? markerTypes.current[key] === 'price' : true;
+    highlight(listing.id);
+    if (isAlone && marker) {
+      instance.panTo([listing.lat, listing.lng], { animate: true });
+      marker.openPopup();
+      return;
+    }
+    // The home sits in a group: zoom in so it gets its own pin.
+    if (instance.getZoom() < ZOOM_TO_SPLIT) {
+      instance.setView([listing.lat, listing.lng], Math.min(ZOOM_TO_SPLIT, instance.getZoom() + 3));
+    } else if (marker) {
+      marker.openPopup();
+    }
+  }, [highlight]);
 
   // Build the map once. Leaflet owns its own DOM, so a single clean-up keeps it safe.
   useEffect(() => {
@@ -166,6 +231,9 @@ export default function LeafletMap({ listings, center, zoom, filters, showList =
       drawRadius();
     });
 
+    // Homes that sat together may split apart when the visitor zooms in.
+    instance.on('zoomend', () => setZoomLevel(instance.getZoom()));
+
     drawRadius();
 
     return () => {
@@ -174,6 +242,8 @@ export default function LeafletMap({ listings, center, zoom, filters, showList =
       pin.current = null;
       circle.current = null;
       markers.current = {};
+      markerTypes.current = {};
+      homePin.current = {};
       cards.current = {};
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -207,53 +277,87 @@ export default function LeafletMap({ listings, center, zoom, filters, showList =
     if (asked > 0 /* distance from the address */) setKm(asked);
   }, [filters.radius_km]);
 
-  // Draw the pins again whenever the results change.
+  // Draw the pins again whenever the results change or the visitor zooms.
   useEffect(() => {
     const instance = map.current;
     if (!instance) return;
 
+    const byId = new Map(listings.map((listing) => [listing.id, listing]));
+    const groups = groupHomes(instance, listings);
     const found: Record<string, L.Marker> = {};
-    const pins: L.Marker[] = listings.map((listing) => {
-      const icon = L.divIcon({
-        className: 'ab-price-pin',
-        html: `<span>${priceLabel(listing)}</span>`,
-        iconSize: [58, 26],
-        iconAnchor: [29, 26],
-      });
-      const marker = L.marker([listing.lat, listing.lng], { icon, title: listing.title })
-        .bindPopup(popupHtml(listing))
-        .on('click', () => {
-          setActiveId(listing.id);
-          cards.current[listing.id]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        });
-      found[listing.id] = marker;
-      return marker;
-    });
-    markers.current = found;
+    const types: Record<string, 'price' | 'group'> = {};
+    const holder: Record<string, string> = {};
 
-    const layer = L.layerGroup(pins).addTo(instance);
-    if (radiusActive && !plain) {
-      // Show the whole circle, so the visitor sees the area they searched.
-      instance.fitBounds(L.latLng(point.current).toBounds(kmRef.current * 2000), { padding: [20, 20] });
-    } else if (pins.length > 1) {
-      instance.fitBounds(L.featureGroup(pins).getBounds().pad(0.15));
-    } else if (pins.length === 1) {
-      instance.setView([listings[0].lat, listings[0].lng], Math.max(zoom, 14));
+    groups.forEach((group, index) => {
+      const key = `pin-${index}`;
+      group.ids.forEach((id) => { holder[id] = key; });
+
+      if (group.ids.length === 1) {
+        const listing = byId.get(group.ids[0]) as MapListing;
+        const icon = L.divIcon({
+          className: 'ab-price-pin',
+          html: `<span>${priceLabel(listing)}</span>`,
+          iconSize: [58, 26],
+          iconAnchor: [29, 26],
+        });
+        found[key] = L.marker([listing.lat, listing.lng], { icon, title: listing.title })
+          .bindPopup(popupHtml(listing))
+          .on('click', () => {
+            setActiveId(listing.id);
+            cards.current[listing.id]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          });
+        types[key] = 'price';
+        return;
+      }
+
+      const homes = group.ids.map((id) => byId.get(id)).filter(Boolean) as MapListing[];
+      const icon = L.divIcon({
+        className: 'ab-cluster-pin',
+        html: `<span>${homes.length}</span>`,
+        iconSize: [44, 44],
+        iconAnchor: [22, 22],
+      });
+      const marker = L.marker([group.lat, group.lng], {
+        icon,
+        title: `${homes.length} homes here`,
+      })
+        .bindPopup(groupPopupHtml(homes))
+        .on('click', () => {
+          const bounds = L.latLngBounds(homes.map((home) => [home.lat, home.lng] as [number, number]));
+          if (instance.getZoom() >= ZOOM_TO_SPLIT) return;
+          instance.fitBounds(bounds.pad(0.5), { maxZoom: ZOOM_TO_SPLIT });
+        });
+      found[key] = marker;
+      types[key] = 'group';
+    });
+
+    markers.current = found;
+    markerTypes.current = types;
+    homePin.current = holder;
+
+    const layer = L.layerGroup(Object.values(found)).addTo(instance);
+    const fitKey = `${listings.map((listing) => listing.id).join(',')}|${radiusActive ? kmRef.current : ''}`;
+    const points = listings.map((listing) => [listing.lat, listing.lng] as [number, number]);
+    if (fittedFor.current !== fitKey) {
+      fittedFor.current = fitKey;
+      if (radiusActive && !plain) {
+        // Show the whole circle, so the visitor sees the area they searched.
+        instance.fitBounds(L.latLng(point.current).toBounds(kmRef.current * 2000), { padding: [20, 20] });
+      } else if (points.length > 1) {
+        instance.fitBounds(L.latLngBounds(points).pad(0.15));
+      } else if (points.length === 1) {
+        instance.setView(points[0], Math.max(zoom, 14));
+      }
     }
 
     return () => {
       layer.remove();
       markers.current = {};
+      markerTypes.current = {};
+      homePin.current = {};
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listings]);
-
-  const openPin = (listing: MapListing) => {
-    highlight(listing.id);
-    const marker = markers.current[listing.id];
-    map.current?.panTo([listing.lat, listing.lng], { animate: true });
-    marker?.openPopup();
-  };
+  }, [listings, zoomLevel]);
 
   const searchArea = () => {
     const instance = map.current;
@@ -336,11 +440,11 @@ export default function LeafletMap({ listings, center, zoom, filters, showList =
                     onMouseEnter={() => highlight(listing.id)}
                     onMouseLeave={() => highlight(null)}
                     onFocus={() => highlight(listing.id)}
-                    onClick={() => openPin(listing)}
+                    onClick={() => openHome(listing)}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' || event.key === ' ') {
                         event.preventDefault();
-                        openPin(listing);
+                        openHome(listing);
                       }
                     }}
                     className={`flex cursor-pointer gap-3 p-3 transition-colors ${
