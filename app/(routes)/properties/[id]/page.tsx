@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { areaStats, getProperty, listProperties } from '@/lib/db';
 import { areaFor } from '@/lib/utils/areas';
-import { isRemoteImage } from '@/lib/utils/images';
+import { imageAtWidth, isRemoteImage } from '@/lib/utils/images';
 import { getSessionUser } from '@/lib/auth';
 import { formatCurrency } from '@/lib/utils/format';
 import { ContactForm } from '@/components/property/contact-form';
@@ -67,7 +67,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
           <div className="relative h-[320px] md:h-[420px] rounded-lg overflow-hidden bg-gray-100">
             {property.images?.[0] ? (
               <Image
-                src={property.images[0]}
+                src={imageAtWidth(property.images[0], 800, 65)}
                 alt={property.title}
                 fill
                 sizes="(max-width: 1024px) 100vw, 66vw"
@@ -84,7 +84,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
             <div className="grid grid-cols-4 gap-3">
               {property.images.slice(1, 5).map((image: string, index: number) => (
                 <div key={index} className="relative h-24 rounded overflow-hidden bg-gray-100">
-                  <Image src={image} alt={`${property.title} ${index + 2}`} fill sizes="25vw" unoptimized={isRemoteImage(image)} className="object-cover" />
+                  <Image src={imageAtWidth(image, 240, 60)} alt={`${property.title} ${index + 2}`} fill sizes="25vw" unoptimized={isRemoteImage(image)} className="object-cover" />
                 </div>
               ))}
             </div>

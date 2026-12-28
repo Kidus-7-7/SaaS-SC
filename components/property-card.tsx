@@ -29,7 +29,7 @@ export function PropertyCard({ property }: { property: CardProperty | any }) {
         <div className="relative h-48 bg-gray-100">
           {image ? (
             <Image
-              src={imageAtWidth(image, 800)}
+              src={imageAtWidth(image, 480, 60)}
               alt={property.title}
               fill
               sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"

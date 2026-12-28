@@ -7,7 +7,7 @@ export function isRemoteImage(src?: string | null): boolean {
  * Ask the picture host for a smaller file.
  * A card does not need the full size picture, and a smaller file loads faster.
  */
-export function imageAtWidth(src: string, width: number): string {
+export function imageAtWidth(src: string, width: number, quality = 65): string {
   if (!isRemoteImage(src)) return src;
   try {
     const url = new URL(src);
@@ -15,7 +15,7 @@ export function imageAtWidth(src: string, width: number): string {
       url.searchParams.set('auto', 'format');
       url.searchParams.set('fit', 'crop');
       url.searchParams.set('w', String(width));
-      url.searchParams.set('q', '75');
+      url.searchParams.set('q', String(quality));
     }
     return url.toString();
   } catch {
