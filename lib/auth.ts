@@ -1,8 +1,11 @@
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { cache } from 'react';
 import { cookies } from 'next/headers';
-import { findUserById, findUserByEmail, verifyPassword, saveEmailCode } from '@/lib/db';
+import { DATA_DIR, findUserById, findUserByEmail, verifyPassword, saveEmailCode, savePhoneCode } from '@/lib/db';
 import { sendEmail } from '@/lib/email';
+import { sendSms, smsConfigured } from '@/lib/sms';
 
 const COOKIE = 'ab_session';
 const SECRET = process.env.AUTH_SECRET || 'addis-balebet-dev-secret-change-me';
@@ -50,6 +53,60 @@ export async function sendCodeTo(email: string) {
   if (sent.ok) saveEmailCode(email, hashEmailCode(code), EMAIL_CODE_MINUTES);
   if (process.env.NODE_ENV !== 'production') console.log(`[signup] code for ${email}: ${code} (sent: ${sent.ok})`);
   return { sent };
+}
+
+export const PHONE_CODE_MINUTES = 10;
+
+/**
+ * Test only: the codes the server printed, kept in a small file so the test
+ * copy can show them on a page. Nothing is kept in production.
+ */
+const DEV_CODES_FILE = path.join(DATA_DIR, 'dev-phone-codes.json');
+
+function devCodesRead(): Record<string, { code: string; at: number }> {
+  try {
+    return JSON.parse(fs.readFileSync(DEV_CODES_FILE, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+function devCodeSave(phone: string, code: string) {
+  const all = devCodesRead();
+  all[phone] = { code, at: Date.now() };
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(DEV_CODES_FILE, JSON.stringify(all));
+}
+
+export function devPhoneCodesView() {
+  if (process.env.NODE_ENV === 'production') return [];
+  return Object.entries(devCodesRead())
+    .sort((a, b) => b[1].at - a[1].at)
+    .map(([phone, v]) => ({ phone, code: v.code }));
+}
+
+/**
+ * Make a code for this number, send it by text, and keep its hash only when
+ * the text went out. On a developer machine with no SMS key, the code is
+ * printed in the server log so the flow can still be tested.
+ */
+export async function sendPhoneCode(phone: string) {
+  const code = newEmailCode();
+  let sent: { ok: boolean; reason?: string } = await sendSms({
+    to: phone,
+    text: `Your Addis Balebet code is ${code}. It works for ${PHONE_CODE_MINUTES} minutes. Do not share it.`,
+  });
+
+  if (!sent.ok && process.env.NODE_ENV !== 'production' && !smsConfigured()) {
+    sent = { ok: true };
+  }
+
+  if (sent.ok) savePhoneCode(phone, hashEmailCode(code), PHONE_CODE_MINUTES);
+  if (process.env.NODE_ENV !== 'production') {
+    console.log(`[signup] phone code for ${phone}: ${code} (sent: ${sent.ok})`);
+    if (sent.ok) devCodeSave(phone, code);
+  }
+  return { sent, code: sent.ok ? code : '' };
 }
 
 export function readToken(token: string): string | null {

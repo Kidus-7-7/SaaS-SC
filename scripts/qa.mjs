@@ -153,6 +153,13 @@ async function main() {
     return '409 as expected';
   });
 
+  await check('A phone code does not open an unknown number', async () => {
+    const res = await visit('/api/auth/verify-phone', jsonPost({ phone: '+251900000000', code: '123456' }));
+    expect(res.status === 404, `returned ${res.status}`);
+    expect(/No account uses this number/.test(res.text), 'the message is not clear');
+    return '404 as expected';
+  });
+
   await check('Old link /buy goes to the buy list', async () => {
     const res = await visit('/buy');
     expect([301, 302, 307, 308].includes(res.status), `returned ${res.status}`);
@@ -483,11 +490,10 @@ async function main() {
 
   // --- Payments ------------------------------------------------------------
   setGroup('Payments');
-  await check('Paid plan without Chapa keys gives a clear message', async () => {
+  await check('Plan change is switched off for now', async () => {
     const res = await visit('/api/subscriptions', jsonPost({ plan_code: 'premium' }, jars.buyer));
-    if (res.status === 200 && res.json?.checkout_url) return 'skipped: Chapa keys are set, real checkout started';
     expect(res.status === 503, `returned ${res.status}`);
-    expect(String(res.json?.error || '').includes('CHAPA_SECRET_KEY'), 'the message does not name CHAPA_SECRET_KEY');
+    expect(String(res.json?.error || '').includes('Plans are off'), 'the message does not say plans are off');
     return '503 with a clear message';
   });
 

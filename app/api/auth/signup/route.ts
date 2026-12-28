@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { createUser, findUserByEmail, findUserByPhone, deleteUser, updateUserPhone } from '@/lib/db';
-import { sendCodeTo } from '@/lib/auth';
+import { sendPhoneCode } from '@/lib/auth';
 import { normalizePhone } from '@/lib/utils/phone';
+import { sendEmail } from '@/lib/email';
 
 export async function POST(request: Request) {
   try {
@@ -25,7 +26,8 @@ export async function POST(request: Request) {
     }
 
     const existing = findUserByEmail(email);
-    if (existing && existing.email_verified !== 0) {
+    const alreadyOpen = existing && existing.email_verified !== 0 && existing.phone_verified !== 0;
+    if (alreadyOpen) {
       return NextResponse.json({ error: 'This email is already registered. Log in instead.' }, { status: 409 });
     }
 
@@ -35,28 +37,49 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'This phone number is already used by another account.' }, { status: 409 });
     }
 
+    // A sign up that stopped before the code was entered starts again here.
+    let userId = existing?.id ?? '';
     if (existing) {
-      // Someone started this sign up and stopped. Send a fresh code.
       updateUserPhone(existing.id, phone);
-      const { sent } = await sendCodeTo(email);
-      if (!sent.ok) {
-        return NextResponse.json({ error: `We could not send a code to this email. ${sent.reason || ''}`.trim() }, { status: 502 });
-      }
-      return NextResponse.json({ verification_required: true, email });
+    } else {
+      const role = body.role === 'agent' ? 'agent' : 'user';
+      const user = createUser({
+        email,
+        full_name: fullName,
+        password,
+        phone,
+        role,
+        email_verified: false,
+        phone_verified: false,
+      });
+      if (!user) return NextResponse.json({ error: 'Could not create the account.' }, { status: 500 });
+      userId = user.id;
     }
 
-    const role = body.role === 'agent' ? 'agent' : 'user';
-    const user = createUser({ email, full_name: fullName, password, phone, role, email_verified: false });
-    if (!user) return NextResponse.json({ error: 'Could not create the account.' }, { status: 500 });
-
-    const { sent } = await sendCodeTo(email);
+    // The code goes by text message. Without it the account stays closed.
+    const { sent, code } = await sendPhoneCode(phone);
     if (!sent.ok) {
-      // The mail did not leave, so the address is not proven. Remove the account.
-      deleteUser(user.id);
-      return NextResponse.json({ error: `We could not send a code to this email. ${sent.reason || ''}`.trim() }, { status: 502 });
+      if (!existing) deleteUser(userId);
+      return NextResponse.json(
+        { error: `We could not send a code by text message. ${sent.reason || ''}`.trim() },
+        { status: 502 },
+      );
     }
 
-    return NextResponse.json({ verification_required: true, email });
+    // The same code also goes to the email address, so both contacts are checked in one step.
+    await sendEmail({
+      to: email,
+      subject: `Your Addis Balebet code: ${code}`,
+      text: [
+        `Your Addis Balebet code is ${code}.`,
+        '',
+        `Enter it on the site to open your account. The code works for 10 minutes.`,
+        '',
+        'If you did not try to make an account, you can ignore this mail.',
+      ].join('\n'),
+    }).catch(() => null);
+
+    return NextResponse.json({ verification_required: true, via: 'phone', phone, email });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Sign up failed.' }, { status: 500 });
   }

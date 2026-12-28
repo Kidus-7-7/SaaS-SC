@@ -67,7 +67,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <div className="rounded-lg border p-5">
           <p className="text-sm text-gray-600">Plan</p>
           <p className="text-3xl font-bold mt-1">{subscription ? subscription.plan_name : 'Basic'}</p>
-          <Link href="/pricing" className="text-xs underline text-gray-600">{subscription ? 'Change plan' : 'Upgrade'}</Link>
+          <p className="text-xs text-gray-500 mt-1">All features are open to everyone.</p>
         </div>
       </section>
 

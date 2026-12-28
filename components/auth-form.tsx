@@ -13,6 +13,8 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState<'form' | 'verify'>('form');
+  const [via, setVia] = useState<'phone' | 'email'>('phone');
+  const [pendingPhone, setPendingPhone] = useState('');
   const [pendingEmail, setPendingEmail] = useState('');
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -31,10 +33,19 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
     setLoading(false);
 
     if (json.verification_required) {
+      const channel = json.via === 'email' ? 'email' : 'phone';
+      setVia(channel);
+      setPendingPhone(String(json.phone || body.phone || ''));
       setPendingEmail(json.email || String(body.email || ''));
       setStep('verify');
       setError(res.ok ? null : json.error || null);
-      setNotice(res.ok ? 'We sent a code to your email. Enter it below to finish.' : null);
+      setNotice(
+        res.ok
+          ? channel === 'phone'
+            ? 'We sent a six digit code by text message. Enter it below.'
+            : 'We sent a six digit code to your email. Enter it below.'
+          : null,
+      );
       return;
     }
 
@@ -51,10 +62,11 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
     setLoading(true);
     setError(null);
     const code = Object.fromEntries(new FormData(e.currentTarget).entries()).code;
-    const res = await fetch('/api/auth/verify-email', {
+
+    const res = await fetch(via === 'phone' ? '/api/auth/verify-phone' : '/api/auth/verify-email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: pendingEmail, code }),
+      body: JSON.stringify(via === 'phone' ? { phone: pendingPhone, code } : { email: pendingEmail, code }),
     });
     const json = await res.json();
     setLoading(false);
@@ -70,10 +82,10 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
     setLoading(true);
     setError(null);
     setNotice(null);
-    const res = await fetch('/api/auth/resend-code', {
+    const res = await fetch(via === 'phone' ? '/api/auth/resend-phone-code' : '/api/auth/resend-code', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: pendingEmail }),
+      body: JSON.stringify(via === 'phone' ? { phone: pendingPhone } : { email: pendingEmail }),
     });
     const json = await res.json();
     setLoading(false);
@@ -81,18 +93,21 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
       setError(json.error || 'Could not send a new code.');
       return;
     }
-    setNotice('A new code is on the way. It can take a minute.');
+    setNotice(via === 'phone' ? 'A new text message is on the way. It can take a minute.' : 'A new code is on the way. It can take a minute.');
   };
 
   if (step === 'verify') {
     return (
       <div className="max-w-md mx-auto px-4 py-14">
         <div className="rounded-lg border p-8">
-          <h1 className="text-2xl font-bold">Check your email</h1>
+          <h1 className="text-2xl font-bold">{via === 'phone' ? 'Check your phone' : 'Check your email'}</h1>
           <p className="text-sm text-gray-600 mt-1">
-            We sent a six digit code to <span className="font-medium text-gray-900">{pendingEmail}</span>. Enter it to
-            open your account.
+            We sent a six digit code by text message to{' '}
+            <span className="font-medium text-gray-900">{pendingPhone}</span>. Enter it to open your account.
           </p>
+          {via === 'phone' && pendingEmail && (
+            <p className="text-xs text-gray-500 mt-1">The same code also went to {pendingEmail}.</p>
+          )}
 
           <form onSubmit={verify} className="mt-6 space-y-4">
             <div>
@@ -102,7 +117,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
             {error && <p className="text-sm text-red-600">{error}</p>}
             {notice && <p className="text-sm text-green-700">{notice}</p>}
             <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? 'Please wait...' : 'Confirm email'}
+              {loading ? 'Please wait...' : 'Confirm phone'}
             </Button>
           </form>
 
@@ -119,7 +134,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
               }}
               className="text-gray-600 underline"
             >
-              Use another email
+              {via === 'phone' ? 'Use another number' : 'Use another email'}
             </button>
           </div>
         </div>
@@ -153,7 +168,9 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
                   pattern="[0-9+][0-9 ]{8,16}"
                   title="An Ethiopian mobile number, for example 0911 234 567"
                 />
-                <p className="mt-1 text-xs text-gray-500">We use it to contact you about your account. One number, one account.</p>
+                <p className="mt-1 text-xs text-gray-500">
+                  We send a code by text message to this number. One number, one account.
+                </p>
               </div>
             </>
           )}

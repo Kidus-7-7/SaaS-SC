@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Check } from 'lucide-react';
 import { getSessionUser } from '@/lib/auth';
-import { listPlans, mySubscription } from '@/lib/db';
+import { listPlans, mySubscription, plansActive } from '@/lib/db';
 import { PlanButton } from '@/components/pricing/plan-button';
 import { chapaConfigured } from '@/lib/chapa';
 
@@ -10,14 +10,22 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
   const plans = listPlans();
   const subscription = user ? mySubscription(user.id) : null;
   const paid = (await searchParams).payment;
+  const open = !plansActive();
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
       <div className="text-center max-w-2xl mx-auto">
         <h1 className="text-4xl font-bold">Plans for every property business</h1>
         <p className="text-gray-600 mt-3">
-          Free for buyers, renters and owners. Agents and agencies pay for reach, analytics and advertising.
+          {open
+            ? 'Plans are off for now. Every account has all the features. Add any number of listings. No payment is needed.'
+            : 'Free for buyers, renters and owners. Agents and agencies pay for reach, analytics and advertising.'}
         </p>
+        {open && (
+          <p className="mt-4 text-sm text-blue-800 bg-blue-50 border border-blue-200 rounded-md inline-block px-3 py-1">
+            You do not need a plan. All listed features are open to everyone.
+          </p>
+        )}
         {paid === 'success' && (
           <p className="mt-4 text-sm text-green-800 bg-green-50 border border-green-200 rounded-md inline-block px-3 py-1">
             Payment received. Your new plan is active.
@@ -43,8 +51,8 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
               <h2 className="text-xl font-bold">{plan.name}</h2>
               <p className="text-sm text-gray-600 mt-1">{plan.description}</p>
               <p className="text-3xl font-bold mt-4">
-                {plan.price === 0 ? 'Free' : `${plan.price.toLocaleString()} ETB`}
-                {plan.price > 0 && <span className="text-sm font-normal text-gray-500"> / month</span>}
+                {open ? 'Free now' : plan.price === 0 ? 'Free' : `${plan.price.toLocaleString()} ETB`}
+                {!open && plan.price > 0 && <span className="text-sm font-normal text-gray-500"> / month</span>}
               </p>
               <ul className="mt-5 space-y-2 flex-1">
                 {plan.features.map((feature: string) => (
@@ -58,6 +66,8 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
                   <Link href="/login" className="block">
                     <span className="block w-full text-center rounded-md border py-2 text-sm font-medium hover:bg-gray-50">Log in to choose</span>
                   </Link>
+                ) : open ? (
+                  <PlanButton planCode={plan.code} label="Included for everyone" variant="outline" disabled />
                 ) : current ? (
                   <PlanButton planCode={plan.code} label="Current plan" variant="outline" disabled />
                 ) : (

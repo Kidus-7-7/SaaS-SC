@@ -37,12 +37,11 @@ export default function PartnersPage() {
           <ul className="mt-3 space-y-2 text-sm text-gray-700 list-disc list-inside">
             <li>Placement on the pages buyers use most.</li>
             <li>Monthly view and click report for your card.</li>
-            <li>Ad credits with the Business plan.</li>
+            <li>Ad credits for business partners.</li>
             <li>Co-branded content in the market notes.</li>
           </ul>
           <div className="mt-5 flex gap-3">
             <Link href="/advertise"><Button>Book a placement</Button></Link>
-            <Link href="/pricing"><Button variant="outline">Business plan</Button></Link>
           </div>
         </div>
 

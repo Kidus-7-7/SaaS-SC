@@ -141,7 +141,7 @@ export default function MarketPage() {
       <section className="mt-8 rounded-lg border bg-gray-50 p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h2 className="font-semibold">Want the full picture for your listing?</h2>
-          <p className="text-sm text-gray-600">Agents on a paid plan see views and leads for each of their homes.</p>
+          <p className="text-sm text-gray-600">Agents see views and leads for each of their homes.</p>
         </div>
         <Link href="/analytics"><Button variant="outline">Open analytics</Button></Link>
       </section>

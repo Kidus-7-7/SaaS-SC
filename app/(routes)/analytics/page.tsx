@@ -12,9 +12,8 @@ export default async function AnalyticsPage() {
     return (
       <div className="max-w-3xl mx-auto px-4 py-14 text-center">
         <h1 className="text-2xl font-bold">Analytics is for agents and owners</h1>
-        <p className="text-gray-600 mt-2">Add a listing, upgrade your plan, or create an agent account to see how buyers find you.</p>
+        <p className="text-gray-600 mt-2">Add a listing or create an agent account to see how buyers find you.</p>
         <div className="mt-6 flex justify-center gap-3">
-          <Link href="/pricing"><Button>See plans</Button></Link>
           <Link href="/sell"><Button variant="outline">Add a listing</Button></Link>
         </div>
       </div>
@@ -34,7 +33,7 @@ export default async function AnalyticsPage() {
         </div>
         <p className="text-sm text-gray-600">
           Plan: <span className="font-medium text-gray-900">{subscription ? subscription.plan_name : 'Basic'}</span>
-          {!subscription && <Link href="/pricing" className="ml-2 underline">Upgrade for more insight</Link>}
+          <span className="ml-2">All features are open to everyone.</span>
         </p>
       </div>
 

@@ -55,6 +55,7 @@ function migrate(db: DatabaseSync) {
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL DEFAULT 'user',
       email_verified INTEGER NOT NULL DEFAULT 1,
+      phone_verified INTEGER NOT NULL DEFAULT 1,
       agency TEXT,
       license_number TEXT,
       bio TEXT,
@@ -221,6 +222,14 @@ function migrate(db: DatabaseSync) {
       sent_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS phone_codes (
+      phone TEXT PRIMARY KEY,
+      code_hash TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      sent_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS agent_reviews (
       id TEXT PRIMARY KEY,
       agent_id TEXT NOT NULL,
@@ -240,6 +249,8 @@ function migrate(db: DatabaseSync) {
   // Old accounts stay verified. Only new signups must confirm their email.
   const userCols = (db.prepare('PRAGMA table_info(users)').all() as Row[]).map((c) => String(c.name));
   if (!userCols.includes('email_verified')) db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1');
+  // Old accounts stay checked. Only new signups must confirm their phone.
+  if (!userCols.includes('phone_verified')) db.exec('ALTER TABLE users ADD COLUMN phone_verified INTEGER NOT NULL DEFAULT 1');
 
   const existing = db.prepare('SELECT COUNT(*) AS n FROM users').get() as Row;
   if (Number(existing.n) === 0) seed(db);
@@ -789,6 +800,11 @@ export function listPlans() {
   return rows.map((r) => ({ ...r, features: JSON.parse(r.features || '[]') }));
 }
 
+/** Plans are off by default: every account gets all features for now. Set PLANS_ACTIVE=true to turn billing back on. */
+export function plansActive() {
+  return process.env.PLANS_ACTIVE === 'true';
+}
+
 export function getPlan(code: string): Record<string, any> | null {
   const row = getDb().prepare('SELECT * FROM plans WHERE code = ?').get(code) as Row | undefined;
   return row ? { ...row, features: JSON.parse(row.features || '[]') } : null;
@@ -1009,11 +1025,17 @@ export function findUserById(id: string) {
   return safe;
 }
 
-export function createUser(input: { email: string; full_name: string; password: string; phone?: string; role?: string; email_verified?: boolean }) {
+export function createUser(input: {
+  email: string; full_name: string; password: string; phone?: string; role?: string;
+  email_verified?: boolean; phone_verified?: boolean;
+}) {
   const db = getDb();
   const id = randomUUID();
-  db.prepare('INSERT INTO users (id, email, full_name, phone, password_hash, role, email_verified) VALUES (?,?,?,?,?,?,?)')
-    .run(id, input.email.toLowerCase(), input.full_name, input.phone ?? null, hashPassword(input.password), input.role ?? 'user', input.email_verified === false ? 0 : 1);
+  db.prepare('INSERT INTO users (id, email, full_name, phone, password_hash, role, email_verified, phone_verified) VALUES (?,?,?,?,?,?,?,?)')
+    .run(
+      id, input.email.toLowerCase(), input.full_name, input.phone ?? null, hashPassword(input.password),
+      input.role ?? 'user', input.email_verified === false ? 0 : 1, input.phone_verified === false ? 0 : 1,
+    );
   return findUserById(id);
 }
 
@@ -1023,6 +1045,11 @@ export function updateUserPhone(userId: string, phone: string) {
 
 export function markEmailVerified(userId: string) {
   getDb().prepare('UPDATE users SET email_verified = 1 WHERE id = ?').run(userId);
+}
+
+/** The code came to the phone and the mail, so both contacts are checked now. */
+export function markPhoneVerified(userId: string) {
+  getDb().prepare('UPDATE users SET phone_verified = 1, email_verified = 1 WHERE id = ?').run(userId);
 }
 
 export function deleteUser(userId: string) {
@@ -1048,6 +1075,27 @@ export function bumpEmailCodeAttempts(email: string) {
 
 export function clearEmailCode(email: string) {
   getDb().prepare('DELETE FROM email_codes WHERE email = ?').run(email.toLowerCase());
+}
+
+export function savePhoneCode(phone: string, codeHash: string, minutes: number) {
+  getDb().prepare(
+    `INSERT INTO phone_codes (phone, code_hash, expires_at, attempts, sent_at)
+     VALUES (?, ?, datetime('now', ?), 0, datetime('now'))
+     ON CONFLICT(phone) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0, sent_at = datetime('now')`
+  ).run(phone, codeHash, `+${minutes} minutes`);
+}
+
+export function readPhoneCode(phone: string) {
+  return getDb().prepare("SELECT *, (expires_at > datetime('now')) AS still_valid FROM phone_codes WHERE phone = ?")
+    .get(phone) as Row | undefined;
+}
+
+export function bumpPhoneCodeAttempts(phone: string) {
+  getDb().prepare('UPDATE phone_codes SET attempts = attempts + 1 WHERE phone = ?').run(phone);
+}
+
+export function clearPhoneCode(phone: string) {
+  getDb().prepare('DELETE FROM phone_codes WHERE phone = ?').run(phone);
 }
 
 export function verifyPassword(hash: string, password: string) {

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { getPlan, subscribe, createPendingPayment } from '@/lib/db';
+import { getPlan, subscribe, createPendingPayment, plansActive } from '@/lib/db';
 import { chapaConfigured, initializePayment } from '@/lib/chapa';
 
 export async function POST(request: Request) {
@@ -11,6 +11,14 @@ export async function POST(request: Request) {
   const planCode = String(body.plan_code || '');
   const plan = getPlan(planCode);
   if (!plan) return NextResponse.json({ error: 'Unknown plan.' }, { status: 400 });
+
+  // Plans are off for now: every account has all the features.
+  if (!plansActive()) {
+    return NextResponse.json(
+      { error: 'Plans are off for now. Every account has all the features.' },
+      { status: 503 }
+    );
+  }
 
   // Free plan: no money moves, switch at once.
   if (plan.price <= 0) {
