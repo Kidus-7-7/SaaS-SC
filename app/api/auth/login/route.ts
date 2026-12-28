@@ -6,6 +6,12 @@ export async function POST(request: Request) {
     const body = await request.json();
     const user = assertLogin(String(body.email || ''), String(body.password || ''));
     if (!user) return NextResponse.json({ error: 'Wrong email or password.' }, { status: 401 });
+    if (user.email_verified === 0) {
+      return NextResponse.json(
+        { error: 'Confirm your email first. We sent you a code.', verification_required: true, email: user.email },
+        { status: 403 }
+      );
+    }
 
     const { password_hash, ...safe } = user;
     const response = NextResponse.json({ user: safe });

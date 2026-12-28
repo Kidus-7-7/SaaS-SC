@@ -54,6 +54,7 @@ function migrate(db: DatabaseSync) {
       phone TEXT,
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL DEFAULT 'user',
+      email_verified INTEGER NOT NULL DEFAULT 1,
       agency TEXT,
       license_number TEXT,
       bio TEXT,
@@ -211,12 +212,24 @@ function migrate(db: DatabaseSync) {
       body TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS email_codes (
+      email TEXT PRIMARY KEY,
+      code_hash TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      sent_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   // Added for Chapa payments: plan bought and the provider reference after verification.
   const paymentCols = (db.prepare('PRAGMA table_info(payments)').all() as Row[]).map((c) => String(c.name));
   if (!paymentCols.includes('plan_code')) db.exec('ALTER TABLE payments ADD COLUMN plan_code TEXT');
   if (!paymentCols.includes('chapa_ref')) db.exec('ALTER TABLE payments ADD COLUMN chapa_ref TEXT');
+
+  // Old accounts stay verified. Only new signups must confirm their email.
+  const userCols = (db.prepare('PRAGMA table_info(users)').all() as Row[]).map((c) => String(c.name));
+  if (!userCols.includes('email_verified')) db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1');
 
   const existing = db.prepare('SELECT COUNT(*) AS n FROM users').get() as Row;
   if (Number(existing.n) === 0) seed(db);
@@ -776,12 +789,41 @@ export function findUserById(id: string) {
   return safe;
 }
 
-export function createUser(input: { email: string; full_name: string; password: string; phone?: string; role?: string }) {
+export function createUser(input: { email: string; full_name: string; password: string; phone?: string; role?: string; email_verified?: boolean }) {
   const db = getDb();
   const id = randomUUID();
-  db.prepare('INSERT INTO users (id, email, full_name, phone, password_hash, role) VALUES (?,?,?,?,?,?)')
-    .run(id, input.email.toLowerCase(), input.full_name, input.phone ?? null, hashPassword(input.password), input.role ?? 'user');
+  db.prepare('INSERT INTO users (id, email, full_name, phone, password_hash, role, email_verified) VALUES (?,?,?,?,?,?,?)')
+    .run(id, input.email.toLowerCase(), input.full_name, input.phone ?? null, hashPassword(input.password), input.role ?? 'user', input.email_verified === false ? 0 : 1);
   return findUserById(id);
+}
+
+export function markEmailVerified(userId: string) {
+  getDb().prepare('UPDATE users SET email_verified = 1 WHERE id = ?').run(userId);
+}
+
+export function deleteUser(userId: string) {
+  getDb().prepare('DELETE FROM users WHERE id = ?').run(userId);
+}
+
+export function saveEmailCode(email: string, codeHash: string, minutes: number) {
+  getDb().prepare(
+    `INSERT INTO email_codes (email, code_hash, expires_at, attempts, sent_at)
+     VALUES (?, ?, datetime('now', ?), 0, datetime('now'))
+     ON CONFLICT(email) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0, sent_at = datetime('now')`
+  ).run(email.toLowerCase(), codeHash, `+${minutes} minutes`);
+}
+
+export function readEmailCode(email: string) {
+  return getDb().prepare("SELECT *, (expires_at > datetime('now')) AS still_valid FROM email_codes WHERE email = ?")
+    .get(email.toLowerCase()) as Row | undefined;
+}
+
+export function bumpEmailCodeAttempts(email: string) {
+  getDb().prepare('UPDATE email_codes SET attempts = attempts + 1 WHERE email = ?').run(email.toLowerCase());
+}
+
+export function clearEmailCode(email: string) {
+  getDb().prepare('DELETE FROM email_codes WHERE email = ?').run(email.toLowerCase());
 }
 
 export function verifyPassword(hash: string, password: string) {

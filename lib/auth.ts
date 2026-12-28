@@ -1,6 +1,7 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
-import { findUserById, findUserByEmail, verifyPassword } from '@/lib/db';
+import { findUserById, findUserByEmail, verifyPassword, saveEmailCode } from '@/lib/db';
+import { sendEmail } from '@/lib/email';
 
 const COOKIE = 'ab_session';
 const SECRET = process.env.AUTH_SECRET || 'addis-balebet-dev-secret-change-me';
@@ -13,6 +14,41 @@ function sign(value: string) {
 export function createToken(userId: string) {
   const payload = Buffer.from(JSON.stringify({ uid: userId, exp: Date.now() + MAX_AGE * 1000 })).toString('base64url');
   return `${payload}.${sign(payload)}`;
+}
+
+export const EMAIL_CODE_MINUTES = 15;
+
+/** A six digit code that the person must read from their mail. */
+export function newEmailCode() {
+  return String(randomInt(100000, 1000000));
+}
+
+export function hashEmailCode(code: string) {
+  const check = createHmac('sha256', SECRET).update(`code:${code.trim()}`).digest();
+  return check.toString('hex');
+}
+
+function codeMail(code: string) {
+  return {
+    subject: `Your Addis Balebet code: ${code}`,
+    text: [
+      `Your Addis Balebet code is ${code}.`,
+      '',
+      `Enter it on the site to finish your sign up. The code works for ${EMAIL_CODE_MINUTES} minutes.`,
+      '',
+      'If you did not try to make an account, you can ignore this mail.',
+    ].join('\n'),
+  };
+}
+
+/** Make a new code for this address, mail it, and keep its hash only when the mail went out. */
+export async function sendCodeTo(email: string) {
+  const code = newEmailCode();
+  const mail = codeMail(code);
+  const sent = await sendEmail({ to: email, subject: mail.subject, text: mail.text });
+  if (sent.ok) saveEmailCode(email, hashEmailCode(code), EMAIL_CODE_MINUTES);
+  if (process.env.NODE_ENV !== 'production') console.log(`[signup] code for ${email}: ${code} (sent: ${sent.ok})`);
+  return { sent };
 }
 
 export function readToken(token: string): string | null {

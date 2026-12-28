@@ -10,12 +10,16 @@ import { Label } from '@/components/ui/label';
 export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [step, setStep] = useState<'form' | 'verify'>('form');
+  const [pendingEmail, setPendingEmail] = useState('');
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setLoading(true);
     setError(null);
+    setNotice(null);
     const body = Object.fromEntries(new FormData(e.currentTarget).entries());
 
     const res = await fetch(mode === 'login' ? '/api/auth/login' : '/api/auth/signup', {
@@ -26,6 +30,14 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
     const json = await res.json();
     setLoading(false);
 
+    if (json.verification_required) {
+      setPendingEmail(json.email || String(body.email || ''));
+      setStep('verify');
+      setError(res.ok ? null : json.error || null);
+      setNotice(res.ok ? 'We sent a code to your email. Enter it below to finish.' : null);
+      return;
+    }
+
     if (!res.ok) {
       setError(json.error || 'Something went wrong.');
       return;
@@ -33,6 +45,87 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
     router.push('/dashboard');
     router.refresh();
   };
+
+  const verify = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    const code = Object.fromEntries(new FormData(e.currentTarget).entries()).code;
+    const res = await fetch('/api/auth/verify-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: pendingEmail, code }),
+    });
+    const json = await res.json();
+    setLoading(false);
+    if (!res.ok) {
+      setError(json.error || 'The code did not work.');
+      return;
+    }
+    router.push('/dashboard');
+    router.refresh();
+  };
+
+  const resend = async () => {
+    setLoading(true);
+    setError(null);
+    setNotice(null);
+    const res = await fetch('/api/auth/resend-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: pendingEmail }),
+    });
+    const json = await res.json();
+    setLoading(false);
+    if (!res.ok) {
+      setError(json.error || 'Could not send a new code.');
+      return;
+    }
+    setNotice('A new code is on the way. It can take a minute.');
+  };
+
+  if (step === 'verify') {
+    return (
+      <div className="max-w-md mx-auto px-4 py-14">
+        <div className="rounded-lg border p-8">
+          <h1 className="text-2xl font-bold">Check your email</h1>
+          <p className="text-sm text-gray-600 mt-1">
+            We sent a six digit code to <span className="font-medium text-gray-900">{pendingEmail}</span>. Enter it to
+            open your account.
+          </p>
+
+          <form onSubmit={verify} className="mt-6 space-y-4">
+            <div>
+              <Label htmlFor="code">Code</Label>
+              <Input id="code" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required />
+            </div>
+            {error && <p className="text-sm text-red-600">{error}</p>}
+            {notice && <p className="text-sm text-green-700">{notice}</p>}
+            <Button type="submit" className="w-full" disabled={loading}>
+              {loading ? 'Please wait...' : 'Confirm email'}
+            </Button>
+          </form>
+
+          <div className="mt-5 flex items-center justify-between text-sm">
+            <button type="button" onClick={resend} disabled={loading} className="font-medium underline">
+              Send a new code
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setStep('form');
+                setError(null);
+                setNotice(null);
+              }}
+              className="text-gray-600 underline"
+            >
+              Use another email
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-md mx-auto px-4 py-14">
