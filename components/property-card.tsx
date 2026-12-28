@@ -2,6 +2,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { Bed, Bath, Square, MapPin, Eye } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils/format';
+import { imageAtWidth, isRemoteImage } from '@/lib/utils/images';
 
 export type CardProperty = {
   id: string;
@@ -27,7 +28,14 @@ export function PropertyCard({ property }: { property: CardProperty | any }) {
       <Link href={`/properties/${property.id}`} className="block">
         <div className="relative h-48 bg-gray-100">
           {image ? (
-            <Image src={image} alt={property.title} fill className="object-cover group-hover:scale-[1.02] transition-transform" />
+            <Image
+              src={imageAtWidth(image, 800)}
+              alt={property.title}
+              fill
+              sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
+              unoptimized={isRemoteImage(image)}
+              className="object-cover group-hover:scale-[1.02] transition-transform"
+            />
           ) : (
             <div className="h-full w-full flex items-center justify-center text-sm text-gray-400">No image</div>
           )}

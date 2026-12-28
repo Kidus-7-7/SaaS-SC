@@ -1,6 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   images: {
+    // Smaller files for the same picture.
+    formats: ['image/avif', 'image/webp'],
     remotePatterns: [
       {
         protocol: 'https',
@@ -8,6 +10,13 @@ const nextConfig = {
         pathname: '/**',
       },
     ],
+  },
+  experimental: {
+    // Keep pages in the browser for a short time, so a step back is instant.
+    staleTimes: {
+      dynamic: 30,
+      static: 300,
+    },
   },
   async redirects() {
     return [

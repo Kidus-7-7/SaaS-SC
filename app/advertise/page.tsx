@@ -60,7 +60,7 @@ export default async function AdvertisePage() {
                 <div key={ad.id} className="flex items-center gap-3">
                   {ad.image_url && (
                     <div className="relative h-12 w-12 rounded overflow-hidden bg-gray-100 shrink-0">
-                      <Image src={ad.image_url} alt={ad.title} fill className="object-cover" />
+                      <Image src={ad.image_url} alt={ad.title} fill unoptimized={/^https?:\/\//.test(ad.image_url)} className="object-cover" />
                     </div>
                   )}
                   <div>

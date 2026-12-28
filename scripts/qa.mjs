@@ -145,6 +145,33 @@ async function main() {
     return firstProperty.title;
   });
 
+  await check('Property page shows the area guide for its sub city', async () => {
+    const list = await visit('/api/properties?sub_city=Bole');
+    const inBole = list.json?.properties ?? [];
+    expect(inBole.length > 0, 'no Bole listing');
+    const page = await visit(`/properties/${inBole[0].id}`);
+    pageIsHealthy(page, 'Bole listing');
+    expect(/Living in\s*(?:<!-- -->)?Bole/.test(page.text), 'no area heading for Bole');
+    expect(/Numbers from our listings/.test(page.text), 'no numbers from our listings');
+    expect(/average per m²/.test(page.text), 'no price per square metre');
+    expect(/About \d+ km from Bole International Airport/.test(page.text), 'no airport distance');
+    // The count in the guide must match the live list for that area.
+    const shown = Number((page.text.match(/come from (\d+) listing/) || [])[1]);
+    expect(shown === inBole.length, `guide says ${shown} listings but the area has ${inBole.length}`);
+    return `${inBole[0].title}, guide count ${shown}`;
+  });
+
+  await check('Area guide works for a second area', async () => {
+    const list = await visit('/api/properties?sub_city=Nifas%20Silk-Lafto');
+    const inArea = list.json?.properties ?? [];
+    expect(inArea.length > 0, 'no Nifas Silk-Lafto listing');
+    const page = await visit(`/properties/${inArea[0].id}`);
+    pageIsHealthy(page, 'Nifas Silk-Lafto listing');
+    expect(/Living in\s*(?:<!-- -->)?Nifas Silk-Lafto/.test(page.text), 'the area heading is wrong');
+    expect(/Good for:/.test(page.text), 'no "good for" line');
+    return inArea[0].title;
+  });
+
   await check('Search filter works', async () => {
     const res = await visit('/api/properties?q=zzzz-no-such-listing');
     expect(res.status === 200, `returned ${res.status}`);
@@ -168,6 +195,55 @@ async function main() {
     const outside = listings.filter((p) => !(p.latitude >= 9.0 && p.latitude <= 9.01 && p.longitude >= 38.77 && p.longitude <= 38.79));
     expect(outside.length === 0, `${outside.length} listings are outside the box`);
     return `${listings.length} listings in the box`;
+  });
+
+  await check('Radius search returns only listings inside the circle', async () => {
+    const near = { lat: 9.0105, lng: 38.7925 };
+    const km = 3;
+    const res = await visit(`/api/properties?near_lat=${near.lat}&near_lng=${near.lng}&radius_km=${km}`);
+    expect(res.status === 200, `returned ${res.status}`);
+    const listings = res.json?.properties ?? [];
+    expect(listings.length > 0, 'no listing near the Bole test point');
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const away = (p) => {
+      const dLat = toRad(p.latitude - near.lat);
+      const dLng = toRad(p.longitude - near.lng);
+      const h = Math.sin(dLat / 2) ** 2
+        + Math.cos(toRad(near.lat)) * Math.cos(toRad(p.latitude)) * Math.sin(dLng / 2) ** 2;
+      return 2 * 6371 * Math.asin(Math.sqrt(Math.min(1, h)));
+    };
+    const outside = listings.filter((p) => away(p) > km + 0.001);
+    expect(outside.length === 0, `${outside.length} listings are outside the ${km} km circle`);
+    const missing = listings.filter((p) => typeof p.distance_km !== 'number');
+    expect(missing.length === 0, 'a listing has no distance');
+    const sorted = listings.every((p, i) => i === 0 || listings[i - 1].distance_km <= p.distance_km);
+    expect(sorted, 'the nearest listing is not first');
+    return `${listings.length} listings within ${km} km`;
+  });
+
+  await check('A wider radius finds at least as many homes', async () => {
+    const small = await visit('/api/properties?near_lat=9.0105&near_lng=38.7925&radius_km=2');
+    const big = await visit('/api/properties?near_lat=9.0105&near_lng=38.7925&radius_km=20');
+    const smallCount = (small.json?.properties ?? []).length;
+    const bigCount = (big.json?.properties ?? []).length;
+    expect(bigCount >= smallCount, `${bigCount} homes at 20 km but ${smallCount} at 2 km`);
+    return `${smallCount} at 2 km, ${bigCount} at 20 km`;
+  });
+
+  await check('A radius far from the city finds no home', async () => {
+    const res = await visit('/api/properties?near_lat=0&near_lng=0&radius_km=5');
+    expect(res.status === 200, `returned ${res.status}`);
+    const listings = res.json?.properties ?? [];
+    expect(listings.length === 0, `${listings.length} listings came back at point 0,0`);
+    return 'no false matches';
+  });
+
+  await check('Map page has the distance search', async () => {
+    const res = await visit('/properties/map?near_lat=9.0105&near_lng=38.7925&radius_km=3');
+    pageIsHealthy(res, '/properties/map distance search');
+    expect(/Search this radius/.test(res.text), 'the map page has no distance search');
+    expect(/within 3 km of the point/.test(res.text), 'the result count does not name the distance');
+    return 'distance search is on the page';
   });
 
   await check('Agent profile page opens', async () => {

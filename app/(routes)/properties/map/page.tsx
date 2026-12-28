@@ -20,6 +20,10 @@ export default async function MapSearchPage({
   const sp = await searchParams;
   const num = (key: string) => (sp[key] ? Number(sp[key]) : undefined);
   const hasArea = ['min_lat', 'max_lat', 'min_lng', 'max_lng'].every((key) => sp[key] !== undefined);
+  const radiusKm = Number(sp.radius_km);
+  const hasRadius = Boolean(sp.near_lat && sp.near_lng) && Number.isFinite(radiusKm) && radiusKm > 0;
+  const nearLat = Number(sp.near_lat);
+  const nearLng = Number(sp.near_lng);
 
   const properties = listProperties({
     listingType: sp.type === 'rent' ? 'rent' : sp.type === 'buy' ? 'sale' : undefined,
@@ -29,10 +33,13 @@ export default async function MapSearchPage({
     minPrice: num('min_price'),
     maxPrice: num('max_price'),
     bedrooms: num('bedrooms'),
-    minLat: hasArea ? num('min_lat') : undefined,
-    maxLat: hasArea ? num('max_lat') : undefined,
-    minLng: hasArea ? num('min_lng') : undefined,
-    maxLng: hasArea ? num('max_lng') : undefined,
+    minLat: hasArea && !hasRadius ? num('min_lat') : undefined,
+    maxLat: hasArea && !hasRadius ? num('max_lat') : undefined,
+    minLng: hasArea && !hasRadius ? num('min_lng') : undefined,
+    maxLng: hasArea && !hasRadius ? num('max_lng') : undefined,
+    nearLat: hasRadius ? nearLat : undefined,
+    nearLng: hasRadius ? nearLng : undefined,
+    radiusKm: hasRadius ? radiusKm : undefined,
     limit: 200,
   });
 
@@ -47,20 +54,29 @@ export default async function MapSearchPage({
       image: property.images?.[0],
       lat: point.lat,
       lng: point.lng,
+      distance_km: property.distance_km,
     };
   });
 
-  const center: [number, number] = hasArea
-    ? [(Number(sp.min_lat) + Number(sp.max_lat)) / 2, (Number(sp.min_lng) + Number(sp.max_lng)) / 2]
-    : sp.sub_city && SUB_CITY_CENTERS[sp.sub_city]
-      ? SUB_CITY_CENTERS[sp.sub_city]
-      : ADDIS_CENTER;
-  const zoom = hasArea || (sp.sub_city && SUB_CITY_CENTERS[sp.sub_city]) ? 13 : 11;
+  const center: [number, number] = hasRadius
+    ? [nearLat, nearLng]
+    : hasArea
+      ? [(Number(sp.min_lat) + Number(sp.max_lat)) / 2, (Number(sp.min_lng) + Number(sp.max_lng)) / 2]
+      : sp.sub_city && SUB_CITY_CENTERS[sp.sub_city]
+        ? SUB_CITY_CENTERS[sp.sub_city]
+        : ADDIS_CENTER;
+  const zoom = hasRadius || hasArea || (sp.sub_city && SUB_CITY_CENTERS[sp.sub_city]) ? 13 : 11;
 
   // Keep the filters when the visitor searches the area they moved to on the map.
   const filters: Record<string, string> = {};
   for (const key of ['type', 'sub_city', 'property_type', 'min_price', 'max_price', 'bedrooms', 'q']) {
     if (sp[key]) filters[key] = String(sp[key]);
+  }
+  // The map needs the point and the distance, so it can draw the circle.
+  if (hasRadius) {
+    filters.near_lat = String(nearLat);
+    filters.near_lng = String(nearLng);
+    filters.radius_km = String(radiusKm);
   }
 
   // The same filters, in the shape a saved search stores.
@@ -69,8 +85,13 @@ export default async function MapSearchPage({
   for (const key of ['sub_city', 'property_type', 'min_price', 'max_price', 'bedrooms', 'q']) {
     if (sp[key]) savedFilters[key] = String(sp[key]);
   }
-  if (hasArea) {
+  if (hasArea && !hasRadius) {
     for (const key of ['min_lat', 'max_lat', 'min_lng', 'max_lng']) savedFilters[key] = String(sp[key]);
+  }
+  if (hasRadius) {
+    savedFilters.near_lat = String(nearLat);
+    savedFilters.near_lng = String(nearLng);
+    savedFilters.radius_km = String(radiusKm);
   }
   const canSaveSearch = Object.keys(savedFilters).length > 0;
   const user = await getSessionUser();
@@ -82,7 +103,11 @@ export default async function MapSearchPage({
           <h1 className="text-3xl font-bold">Map search</h1>
           <p className="text-gray-600 mt-1">
             {properties.length} {properties.length === 1 ? 'property' : 'properties'}
-            {hasArea ? ' in the area you selected' : ' in Addis Ababa'}
+            {hasRadius
+              ? ` within ${radiusKm} km of the point`
+              : hasArea
+                ? ' in the area you selected'
+                : sp.sub_city ? ` in ${sp.sub_city}` : ' in Addis Ababa'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-4">
@@ -139,10 +164,13 @@ export default async function MapSearchPage({
 
       <p className="text-xs text-gray-500 mt-2">
         Move the map, then press Search this area to find homes in that part of the city.
+        For a distance search, click the map to move the black pin, pick a distance in the box on the map, then press Search this radius.
       </p>
 
       <section className="mt-8">
-        <h2 className="text-2xl font-bold mb-4">Homes on this map</h2>
+        <h2 className="text-2xl font-bold mb-4">
+          {hasRadius ? `Homes within ${radiusKm} km` : 'Homes on this map'}
+        </h2>
         {properties.length === 0 ? (
           <div className="rounded-lg border p-10 text-center">
             <p className="font-medium">No property in this area.</p>

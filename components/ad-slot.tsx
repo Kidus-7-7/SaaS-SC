@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { listAds } from '@/lib/db';
+import { isRemoteImage } from '@/lib/utils/images';
 
 export function AdSlot({ slot, className = '' }: { slot: 'home' | 'sidebar' | 'list'; className?: string }) {
   const ads = listAds(slot);
@@ -16,7 +17,7 @@ export function AdSlot({ slot, className = '' }: { slot: 'home' | 'sidebar' | 'l
       <Link href={ad.link_url || '/advertise'} className="flex gap-3 p-3 hover:bg-gray-50">
         {ad.image_url && (
           <div className="relative h-16 w-16 rounded overflow-hidden shrink-0 bg-gray-100">
-            <Image src={ad.image_url} alt={ad.title} fill className="object-cover" />
+            <Image src={ad.image_url} alt={ad.title} fill unoptimized={isRemoteImage(ad.image_url)} className="object-cover" />
           </div>
         )}
         <div className="min-w-0">

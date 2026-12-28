@@ -20,7 +20,7 @@ export default function AgentsPage() {
             <div className="flex items-center gap-4">
               {agent.avatar_url ? (
                 <div className="relative h-16 w-16 rounded-full overflow-hidden bg-gray-100">
-                  <Image src={agent.avatar_url} alt={agent.full_name} fill className="object-cover" />
+                  <Image src={agent.avatar_url} alt={agent.full_name} fill unoptimized={/^https?:\/\//.test(agent.avatar_url)} className="object-cover" />
                 </div>
               ) : (
                 <div className="h-16 w-16 rounded-full bg-gray-200 flex items-center justify-center text-xl font-semibold">

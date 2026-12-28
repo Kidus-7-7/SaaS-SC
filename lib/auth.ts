@@ -1,4 +1,5 @@
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { findUserById, findUserByEmail, verifyPassword, saveEmailCode } from '@/lib/db';
 import { sendEmail } from '@/lib/email';
@@ -77,7 +78,11 @@ export type SessionUser = {
   avatar_url?: string | null;
 };
 
-export async function getSessionUser(): Promise<SessionUser | null> {
+/**
+ * The signed-in user, read once for each page load.
+ * The layout and the page both ask for it, so one lookup serves both.
+ */
+export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const store = await cookies();
   const token = store.get(COOKIE)?.value;
   if (!token) return null;
@@ -86,7 +91,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   const user = findUserById(uid);
   if (!user) return null;
   return user as SessionUser;
-}
+});
 
 export function assertLogin(email: string, password: string) {
   const user = findUserByEmail(email);

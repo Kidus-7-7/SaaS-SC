@@ -9,7 +9,7 @@ import type { SavedSearch } from '@/lib/db';
 
 function searchUrl(search: SavedSearch) {
   const filters = search.filters;
-  if (filters.min_lat !== undefined) {
+  if (filters.min_lat !== undefined || filters.radius_km !== undefined) {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(filters)) params.set(key, String(value));
     return `/properties/map?${params.toString()}`;

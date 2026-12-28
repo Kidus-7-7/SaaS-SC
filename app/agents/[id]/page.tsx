@@ -14,7 +14,7 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
       <div className="rounded-lg border p-6 flex flex-col sm:flex-row gap-6">
         {agent.avatar_url ? (
           <div className="relative h-28 w-28 rounded-full overflow-hidden bg-gray-100 shrink-0">
-            <Image src={agent.avatar_url} alt={agent.full_name} fill className="object-cover" />
+            <Image src={agent.avatar_url} alt={agent.full_name} fill unoptimized={/^https?:\/\//.test(agent.avatar_url)} className="object-cover" />
           </div>
         ) : (
           <div className="h-28 w-28 rounded-full bg-gray-200 flex items-center justify-center text-3xl font-semibold shrink-0">

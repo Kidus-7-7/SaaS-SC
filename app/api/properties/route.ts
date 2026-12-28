@@ -20,6 +20,9 @@ export async function GET(request: Request) {
     maxLat: num('max_lat'),
     minLng: num('min_lng'),
     maxLng: num('max_lng'),
+    nearLat: num('near_lat'),
+    nearLng: num('near_lng'),
+    radiusKm: num('radius_km'),
     sort: searchParams.get('sort') || undefined,
   });
   return NextResponse.json({ properties });

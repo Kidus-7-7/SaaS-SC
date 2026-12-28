@@ -58,7 +58,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
 
                 {active.images?.[0] && (
                   <div className="relative h-40 rounded overflow-hidden bg-gray-100">
-                    <Image src={active.images[0]} alt={active.property_title} fill className="object-cover" />
+                    <Image src={active.images[0]} alt={active.property_title} fill unoptimized={/^https?:\/\//.test(active.images[0])} className="object-cover" />
                   </div>
                 )}
 

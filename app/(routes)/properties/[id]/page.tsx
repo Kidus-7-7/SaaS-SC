@@ -1,8 +1,13 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { notFound } from 'next/navigation';
-import { Bed, Bath, Square, MapPin, PlayCircle, CalendarDays, ShieldCheck } from 'lucide-react';
-import { getProperty, listProperties } from '@/lib/db';
+import {
+  Bed, Bath, Square, MapPin, PlayCircle, CalendarDays, ShieldCheck,
+  Bus, GraduationCap, Stethoscope, ShoppingBasket, Plane, TrendingUp,
+} from 'lucide-react';
+import { areaStats, getProperty, listProperties } from '@/lib/db';
+import { areaFor } from '@/lib/utils/areas';
+import { isRemoteImage } from '@/lib/utils/images';
 import { getSessionUser } from '@/lib/auth';
 import { formatCurrency } from '@/lib/utils/format';
 import { ContactForm } from '@/components/property/contact-form';
@@ -21,6 +26,13 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
 
   const comparables = listProperties({ subCity: property.sub_city, propertyType: property.property_type, limit: 30 })
     .filter((p: any) => p.area_sqm > 0);
+  const area = areaFor(property.sub_city);
+  const knownArea = area.name !== 'Addis Ababa';
+  const stats = areaStats(knownArea ? area.name : null);
+  const areaListHref = `/properties/list/${property.listing_type === 'rent' ? 'rent' : 'buy'}${
+    knownArea ? `?sub_city=${encodeURIComponent(area.name)}` : ''
+  }`;
+
   const estimate = comparables.length
     ? Math.round(
         (property.area_sqm || 0) *
@@ -54,7 +66,15 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
         <div className="lg:col-span-2 space-y-6">
           <div className="relative h-[320px] md:h-[420px] rounded-lg overflow-hidden bg-gray-100">
             {property.images?.[0] ? (
-              <Image src={property.images[0]} alt={property.title} fill className="object-cover" priority />
+              <Image
+                src={property.images[0]}
+                alt={property.title}
+                fill
+                sizes="(max-width: 1024px) 100vw, 66vw"
+                unoptimized={isRemoteImage(property.images[0])}
+                className="object-cover"
+                priority
+              />
             ) : (
               <div className="h-full flex items-center justify-center text-gray-400">No image provided</div>
             )}
@@ -64,7 +84,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
             <div className="grid grid-cols-4 gap-3">
               {property.images.slice(1, 5).map((image: string, index: number) => (
                 <div key={index} className="relative h-24 rounded overflow-hidden bg-gray-100">
-                  <Image src={image} alt={`${property.title} ${index + 2}`} fill className="object-cover" />
+                  <Image src={image} alt={`${property.title} ${index + 2}`} fill sizes="25vw" unoptimized={isRemoteImage(image)} className="object-cover" />
                 </div>
               ))}
             </div>
@@ -90,6 +110,78 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                 </div>
               </>
             )}
+          </section>
+
+          <section className="rounded-lg border p-6" data-testid="area-guide">
+            <h2 className="text-xl font-semibold mb-1">Living in {area.name}</h2>
+            <p className="text-xs text-gray-500">Area guide: general facts about the area, not an official report.</p>
+            <p className="text-gray-700 mt-3">{area.summary}</p>
+
+            <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <h3 className="flex items-center gap-2 font-medium"><Bus className="h-4 w-4" /> Getting around</h3>
+                <ul className="mt-1 text-sm text-gray-700 list-disc pl-5 space-y-1">
+                  {area.gettingAround.map((item) => <li key={item}>{item}</li>)}
+                </ul>
+              </div>
+              <div>
+                <h3 className="flex items-center gap-2 font-medium"><GraduationCap className="h-4 w-4" /> Schools</h3>
+                <ul className="mt-1 text-sm text-gray-700 list-disc pl-5 space-y-1">
+                  {area.schools.map((item) => <li key={item}>{item}</li>)}
+                </ul>
+              </div>
+              <div>
+                <h3 className="flex items-center gap-2 font-medium"><Stethoscope className="h-4 w-4" /> Health</h3>
+                <ul className="mt-1 text-sm text-gray-700 list-disc pl-5 space-y-1">
+                  {area.health.map((item) => <li key={item}>{item}</li>)}
+                </ul>
+              </div>
+              <div>
+                <h3 className="flex items-center gap-2 font-medium"><ShoppingBasket className="h-4 w-4" /> Everyday life</h3>
+                <ul className="mt-1 text-sm text-gray-700 list-disc pl-5 space-y-1">
+                  {area.everyday.map((item) => <li key={item}>{item}</li>)}
+                </ul>
+              </div>
+            </div>
+
+            <p className="mt-4 text-sm text-gray-700"><span className="font-medium">Good for:</span> {area.bestFor}</p>
+
+            <div className="mt-5 rounded-md bg-gray-50 p-4">
+              <h3 className="flex items-center gap-2 font-medium"><TrendingUp className="h-4 w-4" /> Numbers from our listings</h3>
+              <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+                <div><p className="text-lg font-semibold">{stats.forSale}</p><p className="text-gray-600">for sale</p></div>
+                <div><p className="text-lg font-semibold">{stats.forRent}</p><p className="text-gray-600">for rent</p></div>
+                <div>
+                  <p className="text-lg font-semibold">{stats.perSqm ? formatCurrency(stats.perSqm) : '—'}</p>
+                  <p className="text-gray-600">average per m²</p>
+                </div>
+                <div>
+                  <p className="text-lg font-semibold">{stats.avgRent ? formatCurrency(stats.avgRent) : '—'}</p>
+                  <p className="text-gray-600">average rent</p>
+                </div>
+              </div>
+              {stats.minPrice !== null && stats.maxPrice !== null && (
+                <p className="mt-2 text-sm text-gray-700">
+                  Asking prices run from {formatCurrency(stats.minPrice)} to {formatCurrency(stats.maxPrice)}.
+                </p>
+              )}
+              <p className="mt-1 text-xs text-gray-500">
+                {`These numbers come from ${stats.total} ${stats.total === 1 ? 'listing' : 'listings'} on Addis Balebet, not from a survey.`}
+              </p>
+            </div>
+
+            <p className="mt-4 flex items-center gap-2 text-sm text-gray-700">
+              <Plane className="h-4 w-4" /> {`About ${area.airportKm} km from Bole International Airport by road.`}
+            </p>
+
+            <div className="mt-4 flex flex-wrap gap-4">
+              <Link href={areaListHref} className="text-sm font-medium underline">See all homes in {area.name}</Link>
+              {knownArea && (
+                <Link href={`/properties/map?sub_city=${encodeURIComponent(area.name)}`} className="text-sm font-medium underline">
+                  Show {area.name} on the map
+                </Link>
+              )}
+            </div>
           </section>
 
           {property.tour_url && (
@@ -128,7 +220,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
               <div className="flex items-center gap-3 mt-3">
                 {property.agent_avatar ? (
                   <div className="relative h-12 w-12 rounded-full overflow-hidden bg-gray-100">
-                    <Image src={property.agent_avatar} alt={property.agent_name} fill className="object-cover" />
+                    <Image src={property.agent_avatar} alt={property.agent_name} fill unoptimized={isRemoteImage(property.agent_avatar)} className="object-cover" />
                   </div>
                 ) : (
                   <div className="h-12 w-12 rounded-full bg-gray-200 flex items-center justify-center font-semibold">

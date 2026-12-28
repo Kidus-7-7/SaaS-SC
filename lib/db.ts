@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomUUID, scryptSync, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
-import { coordsFor } from '@/lib/utils/geo';
+import { coordsFor, distanceKm, radiusBox } from '@/lib/utils/geo';
 
 export const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), '.data');
 const DB_FILE = path.join(DATA_DIR, 'addis-balebet.db');
@@ -394,6 +394,10 @@ export type PropertyFilter = {
   maxLat?: number;
   minLng?: number;
   maxLng?: number;
+  /** Radius search: keep listings within radiusKm of this point. */
+  nearLat?: number;
+  nearLng?: number;
+  radiusKm?: number;
   sort?: string;
   limit?: number;
 };
@@ -417,6 +421,17 @@ export function listProperties(filter: PropertyFilter = {}): DbProperty[] {
   if (filter.ownerId) { where.push('p.owner_id = ?'); args.push(filter.ownerId); }
   if (filter.agentId) { where.push('p.agent_id = ?'); args.push(filter.agentId); }
   if (filter.featured) where.push('p.featured = 1');
+  // Radius search: keep only listings inside the box that holds the circle.
+  const hasRadius = filter.nearLat !== undefined && filter.nearLng !== undefined
+    && filter.radiusKm !== undefined && filter.radiusKm > 0;
+  const near = hasRadius ? { lat: filter.nearLat as number, lng: filter.nearLng as number } : null;
+  if (near) {
+    const box = radiusBox(near, filter.radiusKm as number);
+    where.push('p.latitude >= ?'); args.push(box.minLat);
+    where.push('p.latitude <= ?'); args.push(box.maxLat);
+    where.push('p.longitude >= ?'); args.push(box.minLng);
+    where.push('p.longitude <= ?'); args.push(box.maxLng);
+  }
   // Area search from the map: keep only listings inside the box.
   if (filter.minLat !== undefined) { where.push('p.latitude >= ?'); args.push(filter.minLat); }
   if (filter.maxLat !== undefined) { where.push('p.latitude <= ?'); args.push(filter.maxLat); }
@@ -439,8 +454,57 @@ export function listProperties(filter: PropertyFilter = {}): DbProperty[] {
     WHERE ${where.join(' AND ')}
     ORDER BY ${order}
     LIMIT ?`;
-  args.push(filter.limit ?? 60);
-  return (db.prepare(sql).all(...args) as Row[]).map(parseProperty) as DbProperty[];
+  // A radius search needs every listing in the box, so the circle can be cut after it.
+  args.push(near ? 1000 : filter.limit ?? 60);
+  const rows = (db.prepare(sql).all(...args) as Row[]).map(parseProperty) as DbProperty[];
+  if (!near) return rows;
+
+  const radius = filter.radiusKm as number;
+  return rows
+    .map((property) => ({ ...property, distance_km: distanceKm(near, coordsFor(property)) }))
+    .filter((property) => property.distance_km <= radius)
+    .sort((a, b) => a.distance_km - b.distance_km)
+    .slice(0, filter.limit ?? 60);
+}
+
+export type AreaStats = {
+  total: number;
+  forSale: number;
+  forRent: number;
+  minPrice: number | null;
+  maxPrice: number | null;
+  /** The average asking price of one square metre for homes for sale. */
+  perSqm: number | null;
+  /** The average asking rent each month. */
+  avgRent: number | null;
+};
+
+/** Live numbers for one sub city, from the listings we hold. */
+export function areaStats(subCity?: string | null): AreaStats {
+  const db = getDb();
+  const rows = (subCity
+    ? db.prepare("SELECT listing_type, price, area_sqm FROM properties WHERE status = 'available' AND sub_city = ?").all(subCity)
+    : db.prepare("SELECT listing_type, price, area_sqm FROM properties WHERE status = 'available'").all()) as Row[];
+
+  const sale = rows.filter((row) => row.listing_type === 'sale');
+  const rent = rows.filter((row) => row.listing_type === 'rent');
+  const prices = rows.map((row) => Number(row.price)).filter((price) => Number.isFinite(price) && price > 0);
+  const perSqmRows = sale.filter((row) => Number(row.area_sqm) > 0 && Number(row.price) > 0);
+  const rentRows = rent.filter((row) => Number(row.price) > 0);
+
+  return {
+    total: rows.length,
+    forSale: sale.length,
+    forRent: rent.length,
+    minPrice: prices.length ? Math.min(...prices) : null,
+    maxPrice: prices.length ? Math.max(...prices) : null,
+    perSqm: perSqmRows.length
+      ? Math.round(perSqmRows.reduce((sum, row) => sum + Number(row.price) / Number(row.area_sqm), 0) / perSqmRows.length)
+      : null,
+    avgRent: rentRows.length
+      ? Math.round(rentRows.reduce((sum, row) => sum + Number(row.price), 0) / rentRows.length)
+      : null,
+  };
 }
 
 export function getProperty(id: string, opts: { track?: boolean; viewerId?: string | null } = {}): (DbProperty & { views: number }) | null {
@@ -869,6 +933,9 @@ export type SavedSearchFilters = {
   max_lat?: number;
   min_lng?: number;
   max_lng?: number;
+  near_lat?: number;
+  near_lng?: number;
+  radius_km?: number;
 };
 
 export type SavedSearch = {
@@ -910,6 +977,9 @@ export function propertyFilterFor(filters: SavedSearchFilters): PropertyFilter {
     maxLat: filters.max_lat,
     minLng: filters.min_lng,
     maxLng: filters.max_lng,
+    nearLat: filters.near_lat,
+    nearLng: filters.near_lng,
+    radiusKm: filters.radius_km,
     limit: 500,
   };
 }
