@@ -7,12 +7,13 @@ import {
 } from 'lucide-react';
 import { areaStats, getProperty, listProperties } from '@/lib/db';
 import { areaFor } from '@/lib/utils/areas';
-import { imageAtWidth, isRemoteImage } from '@/lib/utils/images';
+import { isRemoteImage } from '@/lib/utils/images';
 import { getSessionUser } from '@/lib/auth';
 import { formatCurrency } from '@/lib/utils/format';
 import { ContactForm } from '@/components/property/contact-form';
 import { TourVideo } from '@/components/property/tour-video';
 import { SaveButton } from '@/components/property/save-button';
+import { PropertyGallery } from '@/components/property/gallery';
 import { PropertyCard } from '@/components/property-card';
 import { PropertyMap } from '@/components/property/property-map';
 import { coordsFor } from '@/lib/utils/geo';
@@ -69,31 +70,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
 
       <div className="mt-6 grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 space-y-6">
-          <div className="relative h-[320px] md:h-[420px] rounded-lg overflow-hidden bg-gray-100">
-            {property.images?.[0] ? (
-              <Image
-                src={imageAtWidth(property.images[0], 800, 65)}
-                alt={property.title}
-                fill
-                sizes="(max-width: 1024px) 100vw, 66vw"
-                unoptimized={isRemoteImage(property.images[0])}
-                className="object-cover"
-                priority
-              />
-            ) : (
-              <div className="h-full flex items-center justify-center text-gray-400">No image provided</div>
-            )}
-          </div>
-
-          {property.images?.length > 1 && (
-            <div className="grid grid-cols-4 gap-3">
-              {property.images.slice(1, 5).map((image: string, index: number) => (
-                <div key={index} className="relative h-24 rounded overflow-hidden bg-gray-100">
-                  <Image src={imageAtWidth(image, 240, 60)} alt={`${property.title} ${index + 2}`} fill sizes="25vw" unoptimized={isRemoteImage(image)} className="object-cover" />
-                </div>
-              ))}
-            </div>
-          )}
+          <PropertyGallery title={property.title} images={property.images ?? []} />
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 rounded-lg border p-4">
             <div className="flex items-center gap-2"><Bed className="h-5 w-5" /><span>{property.bedrooms} bedrooms</span></div>

@@ -3,6 +3,7 @@ import { randomUUID, scryptSync, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import { coordsFor, distanceKm, radiusBox } from '@/lib/utils/geo';
+import { SAMPLE_PHOTOS, EXTRA_PROPERTIES } from '@/lib/sample-data';
 
 export const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), '.data');
 const DB_FILE = path.join(DATA_DIR, 'addis-balebet.db');
@@ -254,6 +255,51 @@ function migrate(db: DatabaseSync) {
 
   const existing = db.prepare('SELECT COUNT(*) AS n FROM users').get() as Row;
   if (Number(existing.n) === 0) seed(db);
+
+  // Add the extra sample homes and pictures one time to a database that already ran.
+  ensureSampleData(db);
+}
+
+/**
+ * More sample homes and more pictures for the sample homes.
+ * Runs one time per database. It never changes a home that a user posted.
+ */
+function ensureSampleData(db: DatabaseSync) {
+  db.exec('CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT)');
+  const done = db.prepare("SELECT value FROM app_meta WHERE key = 'sample_data_v2'").get() as Row | undefined;
+  if (done) return;
+
+  const addPhotos = db.prepare('UPDATE properties SET images = ? WHERE id = ?');
+  for (const [title, images] of Object.entries(SAMPLE_PHOTOS)) {
+    const row = db.prepare('SELECT id, images, owner_id FROM properties WHERE title = ?').get(title) as Row | undefined;
+    if (!row || row.owner_id === null) continue;
+    let current: string[] = [];
+    try { current = JSON.parse(row.images || '[]'); } catch { current = []; }
+    if (current.length >= images.length) continue;
+    addPhotos.run(JSON.stringify(images), row.id);
+  }
+
+  const insert = db.prepare(
+    `INSERT INTO properties (id, title, description, property_type, listing_type, status, price, bedrooms, bathrooms,
+       area_sqm, address, sub_city, latitude, longitude, features, images, tour_url, owner_id, agent_id, featured, created_at, city)
+     VALUES (?,?,?,?,?,'available',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'Addis Ababa')`,
+  );
+  for (const home of EXTRA_PROPERTIES) {
+    const exists = db.prepare('SELECT id FROM properties WHERE title = ?').get(home.title) as Row | undefined;
+    if (exists) continue;
+    const agent = db.prepare('SELECT id FROM users WHERE email = ?').get(home.agent) as Row | undefined;
+    const owner = agent || (db.prepare("SELECT id FROM users WHERE role = 'admin' ORDER BY created_at LIMIT 1").get() as Row | undefined);
+    if (!owner) continue;
+    const posted = new Date(Date.now() - home.daysAgo * 86400000).toISOString();
+    insert.run(
+      randomUUID(), home.title, home.description, home.property_type, home.listing_type,
+      home.price, home.bedrooms, home.bathrooms, home.area_sqm, home.address, home.sub_city,
+      home.lat, home.lng, JSON.stringify(home.features), JSON.stringify(home.images),
+      home.tour_url ?? null, owner.id, owner.id, home.featured, posted,
+    );
+  }
+
+  db.prepare("INSERT INTO app_meta (key, value) VALUES ('sample_data_v2', datetime('now'))").run();
 }
 
 function insertMany(db: DatabaseSync, sql: string, rows: unknown[][]) {

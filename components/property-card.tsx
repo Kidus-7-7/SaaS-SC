@@ -47,6 +47,11 @@ export function PropertyCard({ property }: { property: CardProperty | any }) {
               Featured
             </span>
           )}
+          {property.images?.length > 1 && (
+            <span className="absolute bottom-2 right-2 rounded bg-black/70 px-2 py-1 text-xs font-semibold text-white">
+              {property.images.length} photos
+            </span>
+          )}
         </div>
         <div className="p-4">
           <h3 className="font-semibold truncate">{property.title}</h3>
