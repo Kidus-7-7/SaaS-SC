@@ -220,6 +220,16 @@ function migrate(db: DatabaseSync) {
       attempts INTEGER NOT NULL DEFAULT 0,
       sent_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS agent_reviews (
+      id TEXT PRIMARY KEY,
+      agent_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      rating INTEGER NOT NULL,
+      body TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (agent_id, user_id)
+    );
   `);
 
   // Added for Chapa payments: plan bought and the provider reference after verification.
@@ -360,6 +370,18 @@ function seed(db: DatabaseSync) {
   );
   db.prepare(`INSERT INTO payments (id, user_id, amount, provider, status, ref, created_at) VALUES (?,?,?,?,?,?,?)`).run(
     randomUUID(), ids.abebe, 999, 'chapa', 'completed', 'DEMO-1001', daysAgo(10)
+  );
+
+  insertMany(
+    db,
+    `INSERT INTO agent_reviews (id, agent_id, user_id, rating, body, created_at) VALUES (?,?,?,?,?,?)`,
+    [
+      [randomUUID(), ids.sara, ids.buyer, 5, 'Sara showed us four offices in one afternoon and was honest about the ones that did not fit. The paperwork went through without a delay.', daysAgo(12)],
+      [randomUUID(), ids.sara, ids.admin, 4, 'Quick to answer and knows the commercial market well. The viewing was late by twenty minutes, but she called ahead.', daysAgo(30)],
+      [randomUUID(), ids.daniel, ids.buyer, 4, 'Daniel helped me buy my first apartment. He explained each step and never pushed me to pay early.', daysAgo(8)],
+      [randomUUID(), ids.abebe, ids.admin, 5, 'Clear answers on price and area, and the photos matched the house. I would call him again.', daysAgo(20)],
+      [randomUUID(), ids.bethlehem, ids.buyer, 5, 'Bethlehem knew every house on our list and pointed out the problems we would have missed. Very patient.', daysAgo(15)],
+    ]
   );
 }
 
@@ -564,19 +586,72 @@ export function listAgents() {
   const db = getDb();
   const rows = db.prepare(`
     SELECT u.id, u.full_name, u.email, u.phone, u.agency, u.bio, u.avatar_url, u.license_number,
-           (SELECT COUNT(*) FROM properties p WHERE p.agent_id = u.id AND p.status = 'available') AS listings
+           (SELECT COUNT(*) FROM properties p WHERE p.agent_id = u.id AND p.status = 'available') AS listings,
+           (SELECT AVG(r.rating) FROM agent_reviews r WHERE r.agent_id = u.id) AS rating,
+           (SELECT COUNT(*) FROM agent_reviews r WHERE r.agent_id = u.id) AS review_count
     FROM users u WHERE u.role = 'agent' ORDER BY listings DESC`).all() as Row[];
-  return rows;
+  return rows.map((row) => ({
+    ...row,
+    rating: row.rating === null ? null : Math.round(Number(row.rating) * 10) / 10,
+    review_count: Number(row.review_count ?? 0),
+  }));
 }
 
 export function getAgent(id: string): Record<string, any> | null {
   const db = getDb();
   const row = db.prepare(`
     SELECT u.id, u.full_name, u.email, u.phone, u.agency, u.bio, u.avatar_url, u.license_number, u.created_at,
-      (SELECT COUNT(*) FROM properties p WHERE p.agent_id = u.id AND p.status = 'available') AS listings
+      (SELECT COUNT(*) FROM properties p WHERE p.agent_id = u.id AND p.status = 'available') AS listings,
+      (SELECT AVG(r.rating) FROM agent_reviews r WHERE r.agent_id = u.id) AS rating,
+      (SELECT COUNT(*) FROM agent_reviews r WHERE r.agent_id = u.id) AS review_count
     FROM users u WHERE u.id = ? AND u.role = 'agent'`).get(id) as Row | undefined;
   if (!row) return null;
-  return { ...row, properties: listProperties({ agentId: id }) };
+  return {
+    ...row,
+    rating: row.rating === null ? null : Math.round(Number(row.rating) * 10) / 10,
+    review_count: Number(row.review_count ?? 0),
+    reviews: listAgentReviews(id),
+    properties: listProperties({ agentId: id }),
+  };
+}
+
+export type AgentReview = {
+  id: string;
+  agent_id: string;
+  user_id: string;
+  rating: number;
+  body: string;
+  created_at: string;
+  author_name: string;
+};
+
+/** Every review of one agent, newest first. */
+export function listAgentReviews(agentId: string): AgentReview[] {
+  const rows = getDb().prepare(`
+    SELECT r.*, u.full_name AS author_name
+    FROM agent_reviews r LEFT JOIN users u ON u.id = r.user_id
+    WHERE r.agent_id = ? ORDER BY r.created_at DESC`).all(agentId) as Row[];
+  return rows.map((row) => ({ ...row, rating: Number(row.rating) })) as AgentReview[];
+}
+
+/** Put a review on an agent. One person has one review for each agent. */
+export function saveAgentReview(input: { agent_id: string; user_id: string; rating: number; body: string }) {
+  const db = getDb();
+  const agent = db.prepare("SELECT id FROM users WHERE id = ? AND role = 'agent'").get(input.agent_id) as Row | undefined;
+  if (!agent) return { error: 'This agent does not exist.' } as const;
+  if (input.agent_id === input.user_id) return { error: 'You cannot review your own profile.' } as const;
+
+  const existing = db.prepare('SELECT id FROM agent_reviews WHERE agent_id = ? AND user_id = ?')
+    .get(input.agent_id, input.user_id) as Row | undefined;
+  if (existing) {
+    db.prepare("UPDATE agent_reviews SET rating = ?, body = ?, created_at = datetime('now') WHERE id = ?")
+      .run(input.rating, input.body, existing.id);
+  } else {
+    db.prepare('INSERT INTO agent_reviews (id, agent_id, user_id, rating, body) VALUES (?,?,?,?,?)')
+      .run(randomUUID(), input.agent_id, input.user_id, input.rating, input.body);
+  }
+  const review = listAgentReviews(input.agent_id).find((item) => item.user_id === input.user_id) ?? null;
+  return { review } as const;
 }
 
 export function createInquiry(input: {
@@ -842,8 +917,89 @@ export function stats() {
       (SELECT COUNT(*) FROM forum_topics) AS topics`).get() as Row;
 }
 
+/**
+ * Market numbers, built from the listings we hold.
+ * Sale prices and rents are kept apart, so the two do not mix.
+ */
+export function marketTrends() {
+  const db = getDb();
+
+  const areas = db.prepare(`
+    SELECT sub_city,
+      COUNT(*) AS total,
+      SUM(CASE WHEN listing_type = 'sale' THEN 1 ELSE 0 END) AS for_sale,
+      SUM(CASE WHEN listing_type = 'rent' THEN 1 ELSE 0 END) AS for_rent,
+      AVG(CASE WHEN listing_type = 'sale' AND area_sqm > 0 THEN price / area_sqm END) AS per_sqm,
+      AVG(CASE WHEN listing_type = 'rent' THEN price END) AS avg_rent,
+      AVG(CASE WHEN listing_type = 'sale' THEN price END) AS avg_sale
+    FROM properties WHERE status = 'available' AND sub_city <> ''
+    GROUP BY sub_city ORDER BY total DESC`).all() as Row[];
+
+  const types = db.prepare(`
+    SELECT property_type,
+      COUNT(*) AS total,
+      AVG(CASE WHEN listing_type = 'sale' THEN price END) AS avg_sale,
+      AVG(CASE WHEN listing_type = 'rent' THEN price END) AS avg_rent
+    FROM properties WHERE status = 'available'
+    GROUP BY property_type ORDER BY total DESC`).all() as Row[];
+
+  const months = db.prepare(`
+    SELECT strftime('%Y-%m', created_at) AS month,
+      COUNT(*) AS total,
+      SUM(CASE WHEN listing_type = 'sale' THEN 1 ELSE 0 END) AS for_sale,
+      SUM(CASE WHEN listing_type = 'rent' THEN 1 ELSE 0 END) AS for_rent
+    FROM properties WHERE status = 'available' AND created_at >= date('now', '-6 months')
+    GROUP BY month ORDER BY month ASC`).all() as Row[];
+
+  const totals = db.prepare(`
+    SELECT
+      COUNT(*) AS listings,
+      AVG(CASE WHEN listing_type = 'sale' AND area_sqm > 0 THEN price / area_sqm END) AS per_sqm,
+      AVG(CASE WHEN listing_type = 'rent' THEN price END) AS avg_rent,
+      AVG(CASE WHEN listing_type = 'sale' THEN price END) AS avg_sale
+    FROM properties WHERE status = 'available'`).get() as Row;
+
+  const agents = db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'agent'").get() as Row;
+
+  const round = (value: unknown) => (value === null || value === undefined ? null : Math.round(Number(value)));
+  return {
+    totals: {
+      listings: Number(totals.listings ?? 0),
+      perSqm: round(totals.per_sqm),
+      avgRent: round(totals.avg_rent),
+      avgSale: round(totals.avg_sale),
+      agents: Number(agents.n ?? 0),
+    },
+    areas: areas.map((row) => ({
+      sub_city: String(row.sub_city),
+      total: Number(row.total),
+      for_sale: Number(row.for_sale),
+      for_rent: Number(row.for_rent),
+      per_sqm: round(row.per_sqm),
+      avg_rent: round(row.avg_rent),
+      avg_sale: round(row.avg_sale),
+    })),
+    types: types.map((row) => ({
+      property_type: String(row.property_type),
+      total: Number(row.total),
+      avg_sale: round(row.avg_sale),
+      avg_rent: round(row.avg_rent),
+    })),
+    months: months.map((row) => ({
+      month: String(row.month),
+      total: Number(row.total),
+      for_sale: Number(row.for_sale),
+      for_rent: Number(row.for_rent),
+    })),
+  };
+}
+
 export function findUserByEmail(email: string) {
   return getDb().prepare('SELECT * FROM users WHERE lower(email) = lower(?)').get(email) as Row | undefined;
+}
+
+export function findUserByPhone(phone: string) {
+  return getDb().prepare('SELECT * FROM users WHERE phone = ?').get(phone) as Row | undefined;
 }
 
 export function findUserById(id: string) {
@@ -859,6 +1015,10 @@ export function createUser(input: { email: string; full_name: string; password: 
   db.prepare('INSERT INTO users (id, email, full_name, phone, password_hash, role, email_verified) VALUES (?,?,?,?,?,?,?)')
     .run(id, input.email.toLowerCase(), input.full_name, input.phone ?? null, hashPassword(input.password), input.role ?? 'user', input.email_verified === false ? 0 : 1);
   return findUserById(id);
+}
+
+export function updateUserPhone(userId: string, phone: string) {
+  getDb().prepare('UPDATE users SET phone = ? WHERE id = ?').run(phone, userId);
 }
 
 export function markEmailVerified(userId: string) {

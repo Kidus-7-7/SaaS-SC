@@ -13,6 +13,7 @@ const links = [
   { href: '/properties/list/rent', label: 'Rent' },
   { href: '/properties/map', label: 'Map' },
   { href: '/agents', label: 'Agents' },
+  { href: '/market', label: 'Market' },
   { href: '/community', label: 'Community' },
   { href: '/advertise', label: 'Advertise' },
   { href: '/pricing', label: 'Pricing' },

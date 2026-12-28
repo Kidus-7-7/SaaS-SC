@@ -106,7 +106,7 @@ async function main() {
   // --- Pages that need no login -------------------------------------------
   setGroup('Public pages');
   const publicPages = [
-    '/', '/properties/list/buy', '/properties/list/rent', '/agents',
+    '/', '/properties/list/buy', '/properties/list/rent', '/agents', '/market',
     '/community', '/about', '/contact', '/advertise', '/partners', '/pricing',
     '/login', '/signup',
   ];
@@ -116,6 +116,42 @@ async function main() {
       return 'loaded';
     });
   }
+
+  await check('Market page shows area prices', async () => {
+    const res = await visit('/market');
+    pageIsHealthy(res, '/market');
+    expect(/Market trends/.test(res.text), 'no market heading');
+    expect(/Prices by area/.test(res.text), 'no area table');
+    expect(/Average price per m²/.test(res.text), 'no price per square metre');
+    return 'market numbers are on the page';
+  });
+
+  await check('Sign up refuses a wrong phone number', async () => {
+    const res = await visit('/api/auth/signup', jsonPost({
+      email: 'phone-check@example.com', password: 'phone12345', full_name: 'Phone Check', phone: '12345',
+    }));
+    expect(res.status === 400, `returned ${res.status}`);
+    expect(/mobile number/i.test(res.text), 'the message does not mention the phone number');
+    return '400 with a clear message';
+  });
+
+  await check('Sign up needs a phone number', async () => {
+    const res = await visit('/api/auth/signup', jsonPost({
+      email: 'phone-check@example.com', password: 'phone12345', full_name: 'Phone Check',
+    }));
+    expect(res.status === 400, `returned ${res.status}`);
+    expect(/mobile number/i.test(res.text), 'the message does not mention the phone number');
+    return '400 as expected';
+  });
+
+  await check('A phone number cannot make a second account', async () => {
+    const res = await visit('/api/auth/signup', jsonPost({
+      email: 'phone-check-second@example.com', password: 'phone12345', full_name: 'Phone Check', phone: '+251922345678',
+    }));
+    expect(res.status === 409, `returned ${res.status}`);
+    expect(/already used/i.test(res.text), 'the message does not say the number is taken');
+    return '409 as expected';
+  });
 
   await check('Old link /buy goes to the buy list', async () => {
     const res = await visit('/buy');
@@ -290,6 +326,44 @@ async function main() {
       return USERS[who].email;
     });
   }
+
+  // --- Agent reviews -------------------------------------------------------
+  setGroup('Agent reviews');
+  let reviewAgentId = '';
+  let firstReviewBody = '';
+  await check('An agent profile can be reviewed', async () => {
+    const agents = await visit('/agents');
+    const match = agents.text.match(/href="\/agents\/([0-9a-f-]{36})"/i);
+    expect(match, 'no agent link on the agents page');
+    reviewAgentId = match[1];
+    const body = `qa review ${Date.now()}`;
+    firstReviewBody = body;
+    const res = await visit('/api/agent-reviews', jsonPost({ agent_id: reviewAgentId, rating: 5, body }, jars.buyer));
+    expect(res.status === 201, `returned ${res.status}`);
+    expect(res.json?.review?.rating === 5, 'the review did not keep the rating');
+    const page = await visit(`/agents/${reviewAgentId}`);
+    pageIsHealthy(page, 'agent profile');
+    expect(page.text.includes(body), 'the review is not on the profile');
+    expect(/Reviews \(/.test(page.text), 'no review count on the profile');
+    return body;
+  });
+
+  await check('A second review replaces the first', async () => {
+    const res = await visit('/api/agent-reviews', jsonPost({ agent_id: reviewAgentId, rating: 3, body: 'qa review second' }, jars.buyer));
+    expect(res.status === 201, `returned ${res.status}`);
+    const page = await visit(`/agents/${reviewAgentId}`);
+    const count = (page.text.match(/qa review second/g) || []).length;
+    // The page holds the words twice: once as markup and once in the page data.
+    expect(count > 0 && count <= 2, `the profile shows the review ${count} times`);
+    expect(!page.text.includes(firstReviewBody), 'the first review is still on the profile');
+    return 'one review for one person';
+  });
+
+  await check('A review needs a login', async () => {
+    const res = await visit('/api/agent-reviews', jsonPost({ agent_id: reviewAgentId, rating: 4, body: 'no login' }));
+    expect(res.status === 401, `returned ${res.status}`);
+    return '401 as expected';
+  });
 
   // --- Pages that need a login --------------------------------------------
   setGroup('Private pages');

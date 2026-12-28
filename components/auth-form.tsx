@@ -143,8 +143,17 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
                 <Input id="full_name" name="full_name" required />
               </div>
               <div>
-                <Label htmlFor="phone">Phone (optional)</Label>
-                <Input id="phone" name="phone" placeholder="+251..." />
+                <Label htmlFor="phone">Mobile number</Label>
+                <Input
+                  id="phone"
+                  name="phone"
+                  type="tel"
+                  required
+                  placeholder="0911 234 567"
+                  pattern="[+0-9][0-9 ()-]{8,16}"
+                  title="An Ethiopian mobile number, for example 0911 234 567"
+                />
+                <p className="mt-1 text-xs text-gray-500">We use it to contact you about your account. One number, one account.</p>
               </div>
             </>
           )}

@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import { BadgeCheck, MapPin, Star } from 'lucide-react';
+import { BadgeCheck, Building2, MapPin } from 'lucide-react';
 import { listAgents } from '@/lib/db';
 import { Button } from '@/components/ui/button';
+import { Stars } from '@/components/agent/stars';
 
 export default function AgentsPage() {
   const agents = listAgents();
@@ -31,13 +32,19 @@ export default function AgentsPage() {
                 <h2 className="font-semibold">{agent.full_name}</h2>
                 <p className="text-sm text-gray-600">{agent.agency}</p>
                 <p className="text-xs text-green-700 flex items-center gap-1 mt-1"><BadgeCheck className="h-3 w-3" /> Verified agent</p>
+                <p className="mt-1 flex items-center gap-1 text-xs text-gray-600">
+                  <Stars rating={agent.rating} />
+                  {agent.review_count > 0
+                    ? `${agent.rating} (${agent.review_count})`
+                    : 'No review yet'}
+                </p>
               </div>
             </div>
 
             <p className="text-sm text-gray-600 mt-4 line-clamp-3">{agent.bio}</p>
 
             <div className="mt-3 flex items-center gap-4 text-sm text-gray-600">
-              <span className="flex items-center gap-1"><Star className="h-4 w-4" />{agent.listings} active listings</span>
+              <span className="flex items-center gap-1"><Building2 className="h-4 w-4" />{agent.listings} active listings</span>
               <span className="flex items-center gap-1"><MapPin className="h-4 w-4" />Addis Ababa</span>
             </div>
 

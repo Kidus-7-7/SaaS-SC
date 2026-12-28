@@ -1,13 +1,18 @@
 import Image from 'next/image';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { BadgeCheck, Mail, Phone } from 'lucide-react';
 import { getAgent } from '@/lib/db';
+import { getSessionUser } from '@/lib/auth';
 import { PropertyCard } from '@/components/property-card';
+import { Stars } from '@/components/agent/stars';
+import { ReviewForm } from '@/components/agent/review-form';
 
 export default async function AgentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const agent = getAgent(id);
   if (!agent) notFound();
+  const user = await getSessionUser();
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
@@ -24,6 +29,12 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
         <div>
           <h1 className="text-2xl font-bold">{agent.full_name}</h1>
           <p className="text-gray-600">{agent.agency}</p>
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-gray-700">
+            <Stars rating={agent.rating} />
+            {agent.review_count > 0
+              ? `${agent.rating} out of 5 · ${agent.review_count} ${agent.review_count === 1 ? 'review' : 'reviews'}`
+              : 'No review yet'}
+          </p>
           <p className="text-sm text-green-700 flex items-center gap-1 mt-1">
             <BadgeCheck className="h-4 w-4" /> Verified agent · License {agent.license_number}
           </p>
@@ -32,6 +43,47 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
             {agent.email && <a href={`mailto:${agent.email}`} className="flex items-center gap-1 hover:underline"><Mail className="h-4 w-4" />{agent.email}</a>}
             {agent.phone && <a href={`tel:${agent.phone}`} className="flex items-center gap-1 hover:underline"><Phone className="h-4 w-4" />{agent.phone}</a>}
           </div>
+        </div>
+      </div>
+
+      <div className="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <section className="lg:col-span-2 rounded-lg border p-6" data-testid="agent-reviews">
+          <h2 className="text-xl font-semibold">Reviews ({agent.review_count})</h2>
+          {agent.review_count > 0 && (
+            <p className="mt-1 flex items-center gap-2 text-sm text-gray-700">
+              <Stars rating={agent.rating} /> {`${agent.rating} out of 5`}
+            </p>
+          )}
+          {agent.reviews.length === 0 ? (
+            <p className="mt-3 text-sm text-gray-600">No review yet. If you worked with this agent, write the first one.</p>
+          ) : (
+            <ul className="mt-4 space-y-4">
+              {agent.reviews.map((review: any) => (
+                <li key={review.id} className="border-t pt-4 first:border-t-0 first:pt-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Stars rating={review.rating} />
+                    <span className="text-sm font-medium">{review.author_name || 'A buyer'}</span>
+                    <span className="text-xs text-gray-500">{String(review.created_at).slice(0, 10)}</span>
+                  </div>
+                  {review.body && <p className="mt-1 text-sm text-gray-700">{review.body}</p>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <div>
+          {!user ? (
+            <div className="rounded-lg border p-5">
+              <h3 className="font-semibold">Worked with {agent.full_name.split(' ')[0]}?</h3>
+              <p className="mt-1 text-sm text-gray-600">Log in to leave a review and help the next buyer.</p>
+              <Link href="/login" className="mt-3 inline-block text-sm font-medium underline">Log in to write a review</Link>
+            </div>
+          ) : user.id === agent.id ? (
+            <div className="rounded-lg border p-5 text-sm text-gray-600">This is your profile. Buyers can review you here.</div>
+          ) : (
+            <ReviewForm agentId={agent.id} agentName={agent.full_name.split(' ')[0]} />
+          )}
         </div>
       </div>
 
