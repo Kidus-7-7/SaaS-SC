@@ -1,7 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
+import { SUB_CITY_CENTERS } from '@/lib/utils/geo';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -9,10 +11,22 @@ import { Textarea } from '@/components/ui/textarea';
 
 const SUB_CITIES = ['Bole', 'CMC', 'Kirkos', 'Yeka', 'Sarbet', 'Nifas Silk-Lafto', 'Addis Ketema'];
 
+// The map needs the browser, so it loads only in the browser.
+const PinPicker = dynamic(() => import('@/components/property/pin-picker'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[300px] items-center justify-center rounded-md border bg-gray-100 text-sm text-gray-500">
+      Loading the map...
+    </div>
+  ),
+});
+
 export default function SellPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [subCity, setSubCity] = useState('Bole');
+  const [point, setPoint] = useState<{ lat: number; lng: number } | null>(null);
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -111,7 +125,16 @@ export default function SellPage() {
             </div>
             <div>
               <Label htmlFor="sub_city">Sub city</Label>
-              <select id="sub_city" name="sub_city" defaultValue="Bole" className="mt-1 rounded-md border p-2 w-full">
+              <select
+                id="sub_city"
+                name="sub_city"
+                value={subCity}
+                onChange={(event) => {
+                  setSubCity(event.target.value);
+                  setPoint(null);
+                }}
+                className="mt-1 rounded-md border p-2 w-full"
+              >
                 {SUB_CITIES.map((city) => <option key={city} value={city}>{city}</option>)}
               </select>
             </div>
@@ -119,6 +142,21 @@ export default function SellPage() {
           <div>
             <Label htmlFor="city">City</Label>
             <Input id="city" name="city" defaultValue="Addis Ababa" />
+          </div>
+          <div>
+            <Label>Exact place on the map</Label>
+            <p className="mb-2 text-xs text-gray-500">
+              Put the dot on the home. Buyers then see the real place in map search. You can drag the dot,
+              or search a landmark above the map.
+            </p>
+            <PinPicker
+              value={point}
+              onChange={setPoint}
+              center={{
+                lat: (SUB_CITY_CENTERS[subCity] || SUB_CITY_CENTERS.Bole)[0],
+                lng: (SUB_CITY_CENTERS[subCity] || SUB_CITY_CENTERS.Bole)[1],
+              }}
+            />
           </div>
         </section>
 

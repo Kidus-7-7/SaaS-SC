@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { listProperties } from '@/lib/db';
 import { getSessionUser } from '@/lib/auth';
 import { SaveSearchButton } from '@/components/property/save-search-button';
-import { PropertyCard } from '@/components/property-card';
 import { PropertyMap } from '@/components/property/property-map';
 import { ADDIS_CENTER, SUB_CITY_CENTERS, coordsFor } from '@/lib/utils/geo';
 import { Button } from '@/components/ui/button';
@@ -33,6 +32,7 @@ export default async function MapSearchPage({
     minPrice: num('min_price'),
     maxPrice: num('max_price'),
     bedrooms: num('bedrooms'),
+    sort: sp.sort,
     minLat: hasArea && !hasRadius ? num('min_lat') : undefined,
     maxLat: hasArea && !hasRadius ? num('max_lat') : undefined,
     minLng: hasArea && !hasRadius ? num('min_lng') : undefined,
@@ -51,6 +51,11 @@ export default async function MapSearchPage({
       price: property.price,
       listing_type: property.listing_type,
       sub_city: property.sub_city,
+      address: property.address,
+      property_type: property.property_type,
+      bedrooms: property.bedrooms,
+      bathrooms: property.bathrooms,
+      area_sqm: property.area_sqm,
       image: property.images?.[0],
       lat: point.lat,
       lng: point.lng,
@@ -69,7 +74,7 @@ export default async function MapSearchPage({
 
   // Keep the filters when the visitor searches the area they moved to on the map.
   const filters: Record<string, string> = {};
-  for (const key of ['type', 'sub_city', 'property_type', 'min_price', 'max_price', 'bedrooms', 'q']) {
+  for (const key of ['type', 'sub_city', 'property_type', 'min_price', 'max_price', 'bedrooms', 'q', 'sort']) {
     if (sp[key]) filters[key] = String(sp[key]);
   }
   // The map needs the point and the distance, so it can draw the circle.
@@ -116,12 +121,15 @@ export default async function MapSearchPage({
             href={`/properties/list/${sp.type === 'rent' ? 'rent' : 'buy'}?${new URLSearchParams(filters).toString()}`}
             className="text-sm font-medium underline"
           >
-            Back to the list
+            See the full list
+          </Link>
+          <Link href="/properties/map" className="text-sm font-medium underline">
+            Show the whole city
           </Link>
         </div>
       </div>
 
-      <form method="get" className="rounded-lg border bg-white p-4 mb-5 grid grid-cols-2 md:grid-cols-6 gap-3 items-end">
+      <form method="get" className="rounded-lg border bg-white p-4 mb-5 grid grid-cols-2 md:grid-cols-7 gap-3 items-end">
         <div>
           <Label htmlFor="type">Buy or rent</Label>
           <select id="type" name="type" defaultValue={sp.type || ''} className="mt-1 w-full rounded-md border p-2 text-sm">
@@ -155,34 +163,31 @@ export default async function MapSearchPage({
             {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}+</option>)}
           </select>
         </div>
+        <div>
+          <Label htmlFor="sort">Sort by</Label>
+          <select id="sort" name="sort" defaultValue={sp.sort || ''} className="mt-1 w-full rounded-md border p-2 text-sm">
+            <option value="">Recommended</option>
+            <option value="price_asc">Price: low to high</option>
+            <option value="price_desc">Price: high to low</option>
+            <option value="newest">Newest first</option>
+            <option value="beds">Most bedrooms</option>
+          </select>
+        </div>
         <Button type="submit" className="w-full">Apply filters</Button>
       </form>
 
-      <div className="h-[480px] rounded-lg border overflow-hidden">
+      <div className="h-[820px] overflow-hidden rounded-lg border md:h-[640px]">
         <PropertyMap listings={listings} center={center} zoom={zoom} filters={filters} />
       </div>
 
-      <p className="text-xs text-gray-500 mt-2">
-        Move the map, then press Search this area to find homes in that part of the city.
-        For a distance search, click the map to move the black pin, pick a distance in the box on the map, then press Search this radius.
-      </p>
-
-      <section className="mt-8">
-        <h2 className="text-2xl font-bold mb-4">
-          {hasRadius ? `Homes within ${radiusKm} km` : 'Homes on this map'}
-        </h2>
-        {properties.length === 0 ? (
-          <div className="rounded-lg border p-10 text-center">
-            <p className="font-medium">No property in this area.</p>
-            <p className="text-gray-600 mt-1">Move the map, widen the filters, or search a wider area.</p>
-            <Link href="/properties/map" className="inline-block mt-4"><Button variant="outline">Show the whole city</Button></Link>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-            {properties.map((property: any) => <PropertyCard key={property.id} property={property} />)}
-          </div>
-        )}
-      </section>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-gray-500">
+          Point to a home on the right to see its pin on the map. Click a home to open its pin.
+          Move the map, then press Search this area to find homes in that part of the city.
+          For a distance search, click the map to move the black pin, pick a distance in the box on the map, then press Search this radius.
+        </p>
+        <Link href="/properties/map" className="text-xs font-medium underline">Reset the map</Link>
+      </div>
     </div>
   );
 }

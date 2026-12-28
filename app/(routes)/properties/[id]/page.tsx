@@ -14,6 +14,8 @@ import { ContactForm } from '@/components/property/contact-form';
 import { TourVideo } from '@/components/property/tour-video';
 import { SaveButton } from '@/components/property/save-button';
 import { PropertyCard } from '@/components/property-card';
+import { PropertyMap } from '@/components/property/property-map';
+import { coordsFor } from '@/lib/utils/geo';
 
 export default async function PropertyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -33,6 +35,8 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
   const areaListHref = `/properties/list/${property.listing_type === 'rent' ? 'rent' : 'buy'}${
     knownArea ? `?sub_city=${encodeURIComponent(area.name)}` : ''
   }`;
+
+  const point = coordsFor(property);
 
   const estimate = comparables.length
     ? Math.round(
@@ -111,6 +115,38 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                 </div>
               </>
             )}
+          </section>
+
+          <section className="rounded-lg border p-6" data-testid="listing-map">
+            <h2 className="text-xl font-semibold mb-1">Where this home is</h2>
+            <p className="text-xs text-gray-500">
+              {property.address || property.sub_city}. The map shows the point the owner gave for this home.
+            </p>
+            <div className="mt-3 h-[260px] overflow-hidden rounded-md border">
+              <PropertyMap
+                key={property.id}
+                center={[point.lat, point.lng]}
+                zoom={15}
+                filters={{}}
+                plain
+                showList={false}
+                listings={[{
+                  id: property.id,
+                  title: property.title,
+                  price: property.price,
+                  listing_type: property.listing_type,
+                  property_type: property.property_type,
+                  sub_city: property.sub_city,
+                  address: property.address,
+                  bedrooms: property.bedrooms,
+                  bathrooms: property.bathrooms,
+                  area_sqm: property.area_sqm,
+                  image: property.images?.[0],
+                  lat: point.lat,
+                  lng: point.lng,
+                }]}
+              />
+            </div>
           </section>
 
           <section className="rounded-lg border p-6" data-testid="area-guide">

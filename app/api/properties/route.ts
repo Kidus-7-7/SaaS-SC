@@ -75,6 +75,9 @@ export async function POST(request: Request) {
     bedrooms: num('bedrooms'), bathrooms: num('bathrooms'), area_sqm: num('area_sqm'),
     address: text('address'), sub_city: text('sub_city'), city: text('city') || 'Addis Ababa',
     features, images: urls, tour_url, owner_id: user.id,
+    // The exact point the owner put on the map. Empty means the centre of the sub city.
+    latitude: Number(text('latitude')) || undefined,
+    longitude: Number(text('longitude')) || undefined,
     featured: user.role === 'agent' || user.role === 'admin',
   });
 

@@ -1,10 +1,13 @@
 'use client';
 
 import 'leaflet/dist/leaflet.css';
-import { useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import L from 'leaflet';
 import { formatCurrency } from '@/lib/utils/format';
+import { imageAtWidth, isRemoteImage } from '@/lib/utils/images';
 import { RADIUS_CHOICES } from '@/lib/utils/geo';
 
 export type MapListing = {
@@ -12,7 +15,12 @@ export type MapListing = {
   title: string;
   price: number;
   listing_type: string;
+  property_type?: string;
   sub_city: string;
+  address?: string;
+  bedrooms?: number;
+  bathrooms?: number;
+  area_sqm?: number;
   image?: string;
   lat: number;
   lng: number;
@@ -25,6 +33,10 @@ export type MapProps = {
   zoom: number;
   /** The filters to keep when the visitor searches the area they moved to. */
   filters: Record<string, string>;
+  /** Show the list of homes next to the map. Off for a single home. */
+  showList?: boolean;
+  /** Hide the buttons and the distance box, for a small map on a detail page. */
+  plain?: boolean;
 };
 
 function priceLabel(listing: MapListing) {
@@ -59,7 +71,15 @@ function popupHtml(listing: MapListing) {
 const BOX_KEYS = ['min_lat', 'max_lat', 'min_lng', 'max_lng'];
 const RADIUS_KEYS = ['near_lat', 'near_lng', 'radius_km'];
 
-export default function LeafletMap({ listings, center, zoom, filters }: MapProps) {
+function facts(listing: MapListing) {
+  const parts: string[] = [];
+  if (listing.bedrooms) parts.push(`${listing.bedrooms} bd`);
+  if (listing.bathrooms) parts.push(`${listing.bathrooms} ba`);
+  if (listing.area_sqm) parts.push(`${listing.area_sqm} m²`);
+  return parts.join(' · ');
+}
+
+export default function LeafletMap({ listings, center, zoom, filters, showList = true, plain = false }: MapProps) {
   const holder = useRef<HTMLDivElement | null>(null);
   const map = useRef<L.Map | null>(null);
   const router = useRouter();
@@ -67,6 +87,11 @@ export default function LeafletMap({ listings, center, zoom, filters }: MapProps
   const radiusActive = filters.near_lat !== undefined && filters.near_lng !== undefined;
   const startKm = Number(filters.radius_km) > 0 ? Number(filters.radius_km) : 3;
   const [km, setKm] = useState(startKm);
+  const [activeId, setActiveId] = useState<string | null>(null);
+
+  // One marker for each listing, so the list and the map can speak to each other.
+  const markers = useRef<Record<string, L.Marker>>({});
+  const cards = useRef<Record<string, HTMLAnchorElement | null>>({});
 
   // The point the distance is measured from. The visitor moves it by clicking the map.
   const point = useRef<[number, number]>(
@@ -76,10 +101,12 @@ export default function LeafletMap({ listings, center, zoom, filters }: MapProps
   kmRef.current = km;
   const pin = useRef<L.CircleMarker | null>(null);
   const circle = useRef<L.Circle | null>(null);
+  // The circle shows when the address asks for a distance, or after the visitor moves the pin.
+  const showCircle = useRef(radiusActive);
 
-  const drawRadius = () => {
+  const drawRadius = useCallback(() => {
     const instance = map.current;
-    if (!instance) return;
+    if (!instance || plain || !showCircle.current) return;
     const [lat, lng] = point.current;
     if (!pin.current) {
       pin.current = L.circleMarker([lat, lng], {
@@ -104,7 +131,22 @@ export default function LeafletMap({ listings, center, zoom, filters }: MapProps
       circle.current.setLatLng([lat, lng]);
       circle.current.setRadius(kmRef.current * 1000);
     }
-  };
+  }, [plain]);
+
+  const highlight = useCallback((id: string | null) => {
+    for (const [key, marker] of Object.entries(markers.current)) {
+      const element = marker.getElement();
+      if (!element) continue;
+      if (key === id) {
+        element.classList.add('ab-price-pin-active');
+        marker.setZIndexOffset(1000);
+      } else {
+        element.classList.remove('ab-price-pin-active');
+        marker.setZIndexOffset(0);
+      }
+    }
+    setActiveId(id);
+  }, []);
 
   // Build the map once. Leaflet owns its own DOM, so a single clean-up keeps it safe.
   useEffect(() => {
@@ -118,6 +160,8 @@ export default function LeafletMap({ listings, center, zoom, filters }: MapProps
     setTimeout(() => instance.invalidateSize(), 0);
 
     instance.on('click', (event: L.LeafletMouseEvent) => {
+      if (plain) return;
+      showCircle.current = true;
       point.current = [event.latlng.lat, event.latlng.lng];
       drawRadius();
     });
@@ -129,6 +173,8 @@ export default function LeafletMap({ listings, center, zoom, filters }: MapProps
       map.current = null;
       pin.current = null;
       circle.current = null;
+      markers.current = {};
+      cards.current = {};
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -138,12 +184,18 @@ export default function LeafletMap({ listings, center, zoom, filters }: MapProps
     if (circle.current) circle.current.setRadius(km * 1000);
   }, [km]);
 
+  // The distance box only matters when the circle is on.
+  useEffect(() => {
+    if (showCircle.current) drawRadius();
+  }, [drawRadius]);
+
   // Follow the point when a link or the back button brings a new one.
   useEffect(() => {
     if (filters.near_lat === undefined || filters.near_lng === undefined) return;
     const next: [number, number] = [Number(filters.near_lat), Number(filters.near_lng)];
     if (next[0] === point.current[0] && next[1] === point.current[1]) return;
     point.current = next;
+    showCircle.current = true;
     drawRadius();
     map.current?.panTo(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -160,31 +212,48 @@ export default function LeafletMap({ listings, center, zoom, filters }: MapProps
     const instance = map.current;
     if (!instance) return;
 
-    const pins: L.Layer[] = listings.map((listing) => {
+    const found: Record<string, L.Marker> = {};
+    const pins: L.Marker[] = listings.map((listing) => {
       const icon = L.divIcon({
         className: 'ab-price-pin',
         html: `<span>${priceLabel(listing)}</span>`,
         iconSize: [58, 26],
         iconAnchor: [29, 26],
       });
-      return L.marker([listing.lat, listing.lng], { icon, title: listing.title }).bindPopup(popupHtml(listing));
+      const marker = L.marker([listing.lat, listing.lng], { icon, title: listing.title })
+        .bindPopup(popupHtml(listing))
+        .on('click', () => {
+          setActiveId(listing.id);
+          cards.current[listing.id]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+      found[listing.id] = marker;
+      return marker;
     });
+    markers.current = found;
 
     const layer = L.layerGroup(pins).addTo(instance);
-    if (radiusActive) {
+    if (radiusActive && !plain) {
       // Show the whole circle, so the visitor sees the area they searched.
       instance.fitBounds(L.latLng(point.current).toBounds(kmRef.current * 2000), { padding: [20, 20] });
     } else if (pins.length > 1) {
       instance.fitBounds(L.featureGroup(pins).getBounds().pad(0.15));
     } else if (pins.length === 1) {
-      instance.setView([listings[0].lat, listings[0].lng], 14);
+      instance.setView([listings[0].lat, listings[0].lng], Math.max(zoom, 14));
     }
 
     return () => {
       layer.remove();
+      markers.current = {};
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listings]);
+
+  const openPin = (listing: MapListing) => {
+    highlight(listing.id);
+    const marker = markers.current[listing.id];
+    map.current?.panTo([listing.lat, listing.lng], { animate: true });
+    marker?.openPopup();
+  };
 
   const searchArea = () => {
     const instance = map.current;
@@ -210,39 +279,121 @@ export default function LeafletMap({ listings, center, zoom, filters }: MapProps
   };
 
   return (
-    <div className="relative h-full w-full">
-      <div ref={holder} className="h-full w-full" />
-      <button
-        type="button"
-        onClick={searchArea}
-        className="absolute left-1/2 top-3 z-[500] -translate-x-1/2 rounded-full border bg-white px-4 py-2 text-sm font-semibold shadow-md hover:bg-gray-50"
-      >
-        Search this area
-      </button>
+    <div className="flex h-full w-full flex-col md:flex-row">
+      <div className="relative h-[300px] w-full shrink-0 md:h-full md:flex-1">
+        <div ref={holder} className="h-full w-full" />
 
-      <div className="absolute bottom-3 left-3 z-[500] w-[210px] rounded-lg border bg-white p-3 shadow-md">
-        <p className="text-xs font-semibold text-gray-700">Distance from the pin</p>
-        <p className="mt-1 text-xs text-gray-500">Click the map to move the pin.</p>
-        <div className="mt-2 flex items-center gap-2">
-          <select
-            aria-label="Distance in kilometres"
-            value={km}
-            onChange={(event) => setKm(Number(event.target.value))}
-            className="w-full rounded-md border p-1.5 text-sm"
-          >
-            {RADIUS_CHOICES.map((choice) => (
-              <option key={choice} value={choice}>{choice} km</option>
-            ))}
-          </select>
-        </div>
-        <button
-          type="button"
-          onClick={searchRadius}
-          className="mt-2 w-full rounded-md bg-gray-900 px-3 py-1.5 text-sm font-semibold text-white hover:bg-gray-800"
-        >
-          Search this radius
-        </button>
+        {!plain && (
+          <>
+            <button
+              type="button"
+              onClick={searchArea}
+              className="absolute left-1/2 top-3 z-[500] -translate-x-1/2 rounded-full border bg-white px-4 py-2 text-sm font-semibold shadow-md hover:bg-gray-50"
+            >
+              Search this area
+            </button>
+
+            <div className="absolute bottom-3 left-3 z-[500] w-[210px] rounded-lg border bg-white p-3 shadow-md">
+              <p className="text-xs font-semibold text-gray-700">Distance from the pin</p>
+              <p className="mt-1 text-xs text-gray-500">Click the map to move the pin.</p>
+              <div className="mt-2 flex items-center gap-2">
+                <select
+                  aria-label="Distance in kilometres"
+                  value={km}
+                  onChange={(event) => setKm(Number(event.target.value))}
+                  className="w-full rounded-md border p-1.5 text-sm"
+                >
+                  {RADIUS_CHOICES.map((choice) => (
+                    <option key={choice} value={choice}>{choice} km</option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={searchRadius}
+                className="mt-2 w-full rounded-md bg-gray-900 px-3 py-1.5 text-sm font-semibold text-white hover:bg-gray-800"
+              >
+                Search this radius
+              </button>
+            </div>
+          </>
+        )}
       </div>
+
+      {showList && (
+        <aside className="min-h-0 w-full overflow-y-auto border-t bg-white md:w-[360px] md:shrink-0 md:border-l md:border-t-0">
+          {listings.length === 0 ? (
+            <p className="p-6 text-sm text-gray-600">
+              No homes in this area. Move the map, or make the area bigger.
+            </p>
+          ) : (
+            <ul className="divide-y">
+              {listings.map((listing) => (
+                <li key={listing.id}>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onMouseEnter={() => highlight(listing.id)}
+                    onMouseLeave={() => highlight(null)}
+                    onFocus={() => highlight(listing.id)}
+                    onClick={() => openPin(listing)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        openPin(listing);
+                      }
+                    }}
+                    className={`flex cursor-pointer gap-3 p-3 transition-colors ${
+                      activeId === listing.id ? 'bg-blue-50' : 'hover:bg-gray-50'
+                    }`}
+                  >
+                    <div className="relative h-[76px] w-[96px] shrink-0 overflow-hidden rounded bg-gray-100">
+                      {listing.image ? (
+                        <Image
+                          src={imageAtWidth(listing.image, 240, 50)}
+                          alt={listing.title}
+                          fill
+                          sizes="96px"
+                          unoptimized={isRemoteImage(listing.image)}
+                          className="object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-xs text-gray-400">No image</div>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold leading-tight">
+                        {formatCurrency(listing.price)}
+                        {listing.listing_type === 'rent' && (
+                          <span className="text-xs font-normal text-gray-500">/month</span>
+                        )}
+                      </p>
+                      <p className="mt-0.5 truncate text-sm font-medium text-gray-900">{listing.title}</p>
+                      <p className="text-xs text-gray-600">
+                        {facts(listing) || (listing.property_type ? listing.property_type : 'Home')}
+                      </p>
+                      <p className="truncate text-xs text-gray-500">{listing.address || listing.sub_city}</p>
+                      {typeof listing.distance_km === 'number' && (
+                        <p className="text-xs font-semibold text-blue-700">
+                          {listing.distance_km.toFixed(1)} km away
+                        </p>
+                      )}
+                      <Link
+                        href={`/properties/${listing.id}`}
+                        ref={(node) => { cards.current[listing.id] = node; }}
+                        className="text-xs font-semibold underline"
+                        onMouseEnter={() => highlight(listing.id)}
+                      >
+                        View home
+                      </Link>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </aside>
+      )}
     </div>
   );
 }

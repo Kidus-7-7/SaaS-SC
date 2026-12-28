@@ -479,6 +479,7 @@ export function listProperties(filter: PropertyFilter = {}): DbProperty[] {
   const order = filter.sort === 'price_asc' ? 'p.price ASC'
     : filter.sort === 'price_desc' ? 'p.price DESC'
     : filter.sort === 'beds' ? 'p.bedrooms DESC'
+    : filter.sort === 'newest' ? 'p.created_at DESC'
     : 'p.featured DESC, p.created_at DESC';
 
   const sql = `
