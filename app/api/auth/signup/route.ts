@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { createUser, findUserByEmail, findUserByPhone, deleteUser, updateUserPhone } from '@/lib/db';
-import { sendPhoneCode } from '@/lib/auth';
+import { sendPhoneCode, keepPhoneCode } from '@/lib/auth';
 import { normalizePhone } from '@/lib/utils/phone';
 import { sendEmail } from '@/lib/email';
+import { smsConfigured } from '@/lib/sms';
 
 export async function POST(request: Request) {
   try {
@@ -58,16 +59,7 @@ export async function POST(request: Request) {
 
     // The code goes by text message. Without it the account stays closed.
     const { sent, code } = await sendPhoneCode(phone);
-    if (!sent.ok) {
-      if (!existing) deleteUser(userId);
-      return NextResponse.json(
-        { error: `We could not send a code by text message. ${sent.reason || ''}`.trim() },
-        { status: 502 },
-      );
-    }
-
-    // The same code also goes to the email address, so both contacts are checked in one step.
-    await sendEmail({
+    const mail = {
       to: email,
       subject: `Your Addis Balebet code: ${code}`,
       text: [
@@ -77,9 +69,34 @@ export async function POST(request: Request) {
         '',
         'If you did not try to make an account, you can ignore this mail.',
       ].join('\n'),
-    }).catch(() => null);
+    };
+    let delivery: 'sms' | 'email' = 'sms';
 
-    return NextResponse.json({ verification_required: true, via: 'phone', phone, email });
+    if (!sent.ok) {
+      if (smsConfigured()) {
+        if (!existing) deleteUser(userId);
+        return NextResponse.json(
+          { error: `We could not send a code by text message. ${sent.reason || ''}`.trim() },
+          { status: 502 },
+        );
+      }
+      // No text message key on this server: send the same code to the email address.
+      const mailed = await sendEmail(mail);
+      if (!mailed.ok) {
+        if (!existing) deleteUser(userId);
+        return NextResponse.json(
+          { error: `We could not send a code by email. ${mailed.reason || ''}`.trim() },
+          { status: 502 },
+        );
+      }
+      keepPhoneCode(phone, code);
+      delivery = 'email';
+    } else {
+      // The same code also goes to the email address, so both contacts are checked in one step.
+      await sendEmail(mail).catch(() => null);
+    }
+
+    return NextResponse.json({ verification_required: true, via: 'phone', delivery, phone, email });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Sign up failed.' }, { status: 500 });
   }

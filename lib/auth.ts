@@ -106,7 +106,12 @@ export async function sendPhoneCode(phone: string) {
     console.log(`[signup] phone code for ${phone}: ${code} (sent: ${sent.ok})`);
     if (sent.ok) devCodeSave(phone, code);
   }
-  return { sent, code: sent.ok ? code : '' };
+  return { sent, code };
+}
+
+/** Keep a code that goes out by email instead of by text message. */
+export function keepPhoneCode(phone: string, code: string) {
+  savePhoneCode(phone, hashEmailCode(code), PHONE_CODE_MINUTES);
 }
 
 export function readToken(token: string): string | null {

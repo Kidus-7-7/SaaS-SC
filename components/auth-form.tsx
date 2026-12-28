@@ -14,6 +14,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState<'form' | 'verify'>('form');
   const [via, setVia] = useState<'phone' | 'email'>('phone');
+  const [delivery, setDelivery] = useState<'sms' | 'email'>('sms');
   const [pendingPhone, setPendingPhone] = useState('');
   const [pendingEmail, setPendingEmail] = useState('');
 
@@ -35,13 +36,14 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
     if (json.verification_required) {
       const channel = json.via === 'email' ? 'email' : 'phone';
       setVia(channel);
+      setDelivery(json.delivery === 'email' ? 'email' : 'sms');
       setPendingPhone(String(json.phone || body.phone || ''));
       setPendingEmail(json.email || String(body.email || ''));
       setStep('verify');
       setError(res.ok ? null : json.error || null);
       setNotice(
         res.ok
-          ? channel === 'phone'
+          ? channel === 'phone' && json.delivery !== 'email'
             ? 'We sent a six digit code by text message. Enter it below.'
             : 'We sent a six digit code to your email. Enter it below.'
           : null,
@@ -85,7 +87,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
     const res = await fetch(via === 'phone' ? '/api/auth/resend-phone-code' : '/api/auth/resend-code', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(via === 'phone' ? { phone: pendingPhone } : { email: pendingEmail }),
+      body: JSON.stringify(via === 'phone' ? { phone: pendingPhone, email: pendingEmail } : { email: pendingEmail }),
     });
     const json = await res.json();
     setLoading(false);
@@ -93,19 +95,36 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
       setError(json.error || 'Could not send a new code.');
       return;
     }
-    setNotice(via === 'phone' ? 'A new text message is on the way. It can take a minute.' : 'A new code is on the way. It can take a minute.');
+    setDelivery(json.delivery === 'email' ? 'email' : delivery);
+    setNotice(
+      via === 'phone' && json.delivery !== 'email'
+        ? 'A new text message is on the way. It can take a minute.'
+        : 'A new code is on the way to your email. It can take a minute.',
+    );
   };
 
   if (step === 'verify') {
     return (
       <div className="max-w-md mx-auto px-4 py-14">
         <div className="rounded-lg border p-8">
-          <h1 className="text-2xl font-bold">{via === 'phone' ? 'Check your phone' : 'Check your email'}</h1>
-          <p className="text-sm text-gray-600 mt-1">
-            We sent a six digit code by text message to{' '}
-            <span className="font-medium text-gray-900">{pendingPhone}</span>. Enter it to open your account.
-          </p>
-          {via === 'phone' && pendingEmail && (
+          <h1 className="text-2xl font-bold">
+            {via === 'phone' && delivery !== 'email' ? 'Check your phone' : 'Check your email'}
+          </h1>
+          {via === 'phone' && delivery === 'email' ? (
+            <>
+              <p className="text-sm text-gray-600 mt-1">
+                We could not send a text message to{' '}
+                <span className="font-medium text-gray-900">{pendingPhone}</span>. We sent a six digit code to{' '}
+                <span className="font-medium text-gray-900">{pendingEmail}</span> instead. Enter it to open your account.
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-gray-600 mt-1">
+              We sent a six digit code by text message to{' '}
+              <span className="font-medium text-gray-900">{pendingPhone}</span>. Enter it to open your account.
+            </p>
+          )}
+          {via === 'phone' && pendingEmail && delivery !== 'email' && (
             <p className="text-xs text-gray-500 mt-1">The same code also went to {pendingEmail}.</p>
           )}
 
@@ -169,7 +188,8 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
                   title="An Ethiopian mobile number, for example 0911 234 567"
                 />
                 <p className="mt-1 text-xs text-gray-500">
-                  We send a code by text message to this number. One number, one account.
+                  We send a code by text message to this number. If no text message can be sent, the code goes to
+                  your email. One number, one account.
                 </p>
               </div>
             </>
