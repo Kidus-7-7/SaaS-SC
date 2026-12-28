@@ -172,6 +172,17 @@ async function main() {
     return inArea[0].title;
   });
 
+  await check('Video tour loads only after a press', async () => {
+    const all = await visit('/api/properties');
+    const withTour = (all.json?.properties ?? []).find((p) => p.tour_url);
+    expect(withTour, 'no listing with a video tour');
+    const page = await visit(`/properties/${withTour.id}`);
+    pageIsHealthy(page, 'listing with a tour');
+    expect(/Play the video tour/.test(page.text), 'no play button on the page');
+    expect(!/<iframe/i.test(page.text), 'the video player is already in the page');
+    return `${withTour.title}: button shown, no player yet`;
+  });
+
   await check('Search filter works', async () => {
     const res = await visit('/api/properties?q=zzzz-no-such-listing');
     expect(res.status === 200, `returned ${res.status}`);

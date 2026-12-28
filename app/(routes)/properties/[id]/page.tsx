@@ -11,6 +11,7 @@ import { imageAtWidth, isRemoteImage } from '@/lib/utils/images';
 import { getSessionUser } from '@/lib/auth';
 import { formatCurrency } from '@/lib/utils/format';
 import { ContactForm } from '@/components/property/contact-form';
+import { TourVideo } from '@/components/property/tour-video';
 import { SaveButton } from '@/components/property/save-button';
 import { PropertyCard } from '@/components/property-card';
 
@@ -189,15 +190,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
               <h2 className="text-xl font-semibold mb-3 flex items-center gap-2">
                 <PlayCircle className="h-5 w-5" /> Virtual tour
               </h2>
-              <div className="relative w-full aspect-video rounded overflow-hidden bg-black">
-                <iframe
-                  src={property.tour_url}
-                  title={`Virtual tour of ${property.title}`}
-                  className="absolute inset-0 w-full h-full"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                />
-              </div>
+              <TourVideo url={property.tour_url} title={property.title} />
             </section>
           )}
 
