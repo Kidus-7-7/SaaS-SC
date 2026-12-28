@@ -3,7 +3,7 @@ import { randomUUID, scryptSync, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import { coordsFor, distanceKm, radiusBox } from '@/lib/utils/geo';
-import { SAMPLE_PHOTOS, EXTRA_PROPERTIES } from '@/lib/sample-data';
+import { SAMPLE_PHOTOS, EXTRA_PROPERTIES, EXTRA_PROPERTIES_V3, type SampleProperty } from '@/lib/sample-data';
 
 export const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), '.data');
 const DB_FILE = path.join(DATA_DIR, 'addis-balebet.db');
@@ -258,6 +258,7 @@ function migrate(db: DatabaseSync) {
 
   // Add the extra sample homes and pictures one time to a database that already ran.
   ensureSampleData(db);
+  ensureSampleDataV3(db);
 }
 
 /**
@@ -279,12 +280,27 @@ function ensureSampleData(db: DatabaseSync) {
     addPhotos.run(JSON.stringify(images), row.id);
   }
 
+  insertSampleHomes(db, EXTRA_PROPERTIES);
+
+  db.prepare("INSERT INTO app_meta (key, value) VALUES ('sample_data_v2', datetime('now'))").run();
+}
+
+/** Homes for the empty parts of the map. Runs one time per database. */
+function ensureSampleDataV3(db: DatabaseSync) {
+  const done = db.prepare("SELECT value FROM app_meta WHERE key = 'sample_data_v3'").get() as Row | undefined;
+  if (done) return;
+  insertSampleHomes(db, EXTRA_PROPERTIES_V3);
+  db.prepare("INSERT INTO app_meta (key, value) VALUES ('sample_data_v3', datetime('now'))").run();
+}
+
+/** Add sample homes. A home with the same title stays as it is. */
+function insertSampleHomes(db: DatabaseSync, homes: SampleProperty[]) {
   const insert = db.prepare(
     `INSERT INTO properties (id, title, description, property_type, listing_type, status, price, bedrooms, bathrooms,
        area_sqm, address, sub_city, latitude, longitude, features, images, tour_url, owner_id, agent_id, featured, created_at, city)
      VALUES (?,?,?,?,?,'available',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'Addis Ababa')`,
   );
-  for (const home of EXTRA_PROPERTIES) {
+  for (const home of homes) {
     const exists = db.prepare('SELECT id FROM properties WHERE title = ?').get(home.title) as Row | undefined;
     if (exists) continue;
     const agent = db.prepare('SELECT id FROM users WHERE email = ?').get(home.agent) as Row | undefined;
@@ -298,8 +314,6 @@ function ensureSampleData(db: DatabaseSync) {
       home.tour_url ?? null, owner.id, owner.id, home.featured, posted,
     );
   }
-
-  db.prepare("INSERT INTO app_meta (key, value) VALUES ('sample_data_v2', datetime('now'))").run();
 }
 
 function insertMany(db: DatabaseSync, sql: string, rows: unknown[][]) {

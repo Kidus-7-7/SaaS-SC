@@ -9,6 +9,10 @@ export const SUB_CITY_CENTERS: Record<string, [number, number]> = {
   Sarbet: [9.0091, 38.7431],
   'Nifas Silk-Lafto': [8.9937, 38.7268],
   'Addis Ketema': [9.034, 38.741],
+  Gulele: [9.055, 38.745],
+  Lideta: [9.016, 38.742],
+  'Kolfe Keranio': [9.03, 38.705],
+  'Akaki Kality': [8.94, 38.78],
 };
 
 export type LatLng = { lat: number; lng: number };

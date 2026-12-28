@@ -9,7 +9,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
-const SUB_CITIES = ['Bole', 'CMC', 'Kirkos', 'Yeka', 'Sarbet', 'Nifas Silk-Lafto', 'Addis Ketema'];
+const SUB_CITIES = [
+  'Bole', 'CMC', 'Kirkos', 'Yeka', 'Sarbet', 'Nifas Silk-Lafto', 'Addis Ketema',
+  'Gulele', 'Lideta', 'Kolfe Keranio', 'Akaki Kality',
+];
 
 // The map needs the browser, so it loads only in the browser.
 const PinPicker = dynamic(() => import('@/components/property/pin-picker'), {

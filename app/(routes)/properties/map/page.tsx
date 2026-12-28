@@ -8,7 +8,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
-const SUB_CITIES = ['Bole', 'CMC', 'Kirkos', 'Yeka', 'Sarbet', 'Nifas Silk-Lafto', 'Addis Ketema'];
+const SUB_CITIES = [
+  'Bole', 'CMC', 'Kirkos', 'Yeka', 'Sarbet', 'Nifas Silk-Lafto', 'Addis Ketema',
+  'Gulele', 'Lideta', 'Kolfe Keranio', 'Akaki Kality',
+];
 const TYPES = ['house', 'apartment', 'villa', 'commercial', 'land'];
 
 export default async function MapSearchPage({
