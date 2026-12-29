@@ -1,16 +1,18 @@
 'use client';
 
 import Image from 'next/image';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { imageAtWidth, isRemoteImage } from '@/lib/utils/images';
 
 /**
  * The pictures of one home.
- * The big picture changes when the visitor clicks a small picture or an arrow.
+ * The big picture changes when the visitor swipes, clicks a small picture or an arrow.
  */
 export function PropertyGallery({ title, images }: { title: string; images: string[] }) {
   const [index, setIndex] = useState(0);
+  const startX = useRef<number | null>(null);
+  const moved = useRef(false);
   if (!images.length) {
     return (
       <div className="flex h-[320px] items-center justify-center rounded-lg bg-gray-100 text-gray-400 md:h-[420px]">
@@ -22,9 +24,42 @@ export function PropertyGallery({ title, images }: { title: string; images: stri
   const current = images[Math.min(index, images.length - 1)];
   const step = (delta: number) => setIndex((old) => (old + delta + images.length) % images.length);
 
+  const onPointerDown = (event: React.PointerEvent) => {
+    if (images.length < 2) return;
+    startX.current = event.clientX;
+    moved.current = false;
+  };
+
+  const onPointerMove = (event: React.PointerEvent) => {
+    if (startX.current === null) return;
+    if (Math.abs(event.clientX - startX.current) > 12) moved.current = true;
+  };
+
+  const onPointerUp = (event: React.PointerEvent) => {
+    if (startX.current === null) return;
+    const dx = event.clientX - startX.current;
+    startX.current = null;
+    if (dx <= -45) step(1);
+    else if (dx >= 45) step(-1);
+  };
+
   return (
     <div className="space-y-3">
-      <div className="relative h-[320px] overflow-hidden rounded-lg bg-gray-100 md:h-[440px]">
+      <div
+        className="relative h-[320px] touch-pan-y overflow-hidden rounded-lg bg-gray-100 md:h-[440px]"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={() => {
+          startX.current = null;
+        }}
+        onClickCapture={(event) => {
+          if (!moved.current) return;
+          event.preventDefault();
+          event.stopPropagation();
+          moved.current = false;
+        }}
+      >
         <Image
           key={current}
           src={imageAtWidth(current, 1200, 70)}
@@ -32,6 +67,7 @@ export function PropertyGallery({ title, images }: { title: string; images: stri
           fill
           sizes="(max-width: 1024px) 100vw, 66vw"
           unoptimized={isRemoteImage(current)}
+          draggable={false}
           className="object-cover"
           priority={index === 0}
         />

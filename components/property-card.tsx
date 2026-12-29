@@ -1,8 +1,7 @@
-import Image from 'next/image';
 import Link from 'next/link';
 import { Bed, Bath, Square, MapPin, Eye, Images } from 'lucide-react';
 import { formatCurrency } from '@/lib/utils/format';
-import { imageAtWidth, isRemoteImage } from '@/lib/utils/images';
+import { CardGallery } from '@/components/property-card-gallery';
 
 export type CardProperty = {
   id: string;
@@ -25,21 +24,14 @@ export function PropertyCard({ property }: { property: CardProperty | any }) {
   const image = property.images?.[0];
   return (
     <div className="group relative rounded-2xl bg-white ring-1 ring-black/5 shadow-card overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:shadow-soft">
-      <Link href={`/properties/${property.id}`} className="block">
+      <Link href={`/properties/${property.id}`} className="block" draggable={false}>
         <div className="relative aspect-[4/3] bg-gray-100 overflow-hidden">
           {image ? (
-            <Image
-              src={imageAtWidth(image, 640, 60)}
-              alt={property.title}
-              fill
-              sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
-              unoptimized={isRemoteImage(image)}
-              className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
-            />
+            <CardGallery images={property.images} alt={property.title} />
           ) : (
             <div className="h-full w-full flex items-center justify-center text-sm text-gray-400">No image</div>
           )}
-          <div className="absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/35 to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/35 to-transparent" />
           <span className="absolute top-3 right-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-gray-800 backdrop-blur">
             For {property.listing_type === 'rent' ? 'Rent' : 'Sale'}
           </span>
