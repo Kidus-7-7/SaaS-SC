@@ -2,18 +2,25 @@ import Link from 'next/link';
 import { ArrowRight, Building2, MapPin, ShieldCheck, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { HeroSearch } from '@/components/hero-search';
-import { PropertyCard } from '@/components/property-card';
 import { AdSlot } from '@/components/ad-slot';
+import { MarketProvider } from '@/components/home/market-context';
+import { FeaturedProperties } from '@/components/home/featured-properties';
 import { listProperties, listTopics, stats } from '@/lib/db';
 
 export default function HomePage() {
-  const featured = listProperties({ featured: true, limit: 3 });
-  const latest = featured.length >= 3 ? featured : listProperties({ limit: 3, sort: 'newest' });
+  // One set of cards for each Buy / Rent button.
+  const pick = (listingType: 'sale' | 'rent') => {
+    const featured = listProperties({ featured: true, listingType, limit: 3 });
+    return featured.length >= 3 ? featured : listProperties({ listingType, limit: 3, sort: 'newest' });
+  };
+  const buyCards = pick('sale');
+  const rentCards = pick('rent');
   const counts = stats();
   const topics = listTopics().slice(0, 2);
 
   return (
     <div>
+      <MarketProvider>
       <section className="relative overflow-hidden bg-[#0b1f1a]">
         <div
           className="pointer-events-none absolute inset-0 opacity-70"
@@ -47,26 +54,8 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16">
-        <div className="flex flex-wrap items-end justify-between gap-3 mb-7">
-          <div>
-            <p className="eyebrow">Hand picked</p>
-            <h2 className="mt-1.5 text-2xl sm:text-3xl font-extrabold tracking-tight">Featured properties</h2>
-            <p className="text-gray-600 mt-1.5">Hand picked homes and investments</p>
-          </div>
-          <Link
-            href="/properties/list/buy"
-            className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-4 py-2 text-sm font-medium text-gray-800 shadow-card transition-colors hover:border-primary/30 hover:text-primary"
-          >
-            See all <ArrowRight className="h-4 w-4" />
-          </Link>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {latest.map((property) => (
-            <PropertyCard key={property.id} property={property} />
-          ))}
-        </div>
-      </section>
+      <FeaturedProperties buy={buyCards} rent={rentCards} />
+      </MarketProvider>
 
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

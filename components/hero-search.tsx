@@ -4,11 +4,16 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Search, MapPin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useMarket, type Market } from '@/components/home/market-context';
 
 export function HeroSearch() {
   const router = useRouter();
   const [q, setQ] = useState('');
-  const [type, setType] = useState('buy');
+  const [localType, setLocalType] = useState<Market>('buy');
+  // On the home page the choice is shared, so the featured cards can follow it.
+  const shared = useMarket();
+  const type = shared?.market ?? localType;
+  const setType = (next: Market) => (shared ? shared.setMarket(next) : setLocalType(next));
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -27,7 +32,7 @@ export function HeroSearch() {
           <button
             key={option}
             type="button"
-            onClick={() => setType(option)}
+            onClick={() => setType(option as Market)}
             className={`px-4 py-2 text-sm font-semibold rounded-lg capitalize transition-colors ${
               type === option ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-800'
             }`}
