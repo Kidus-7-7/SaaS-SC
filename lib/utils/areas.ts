@@ -108,9 +108,59 @@ export const AREA_INFO: Record<string, AreaInfo> = {
     everyday: ['Merkato market', 'Wholesale shops and banks', 'Cheap eating places'],
     airportKm: 9,
   },
+  Gulele: {
+    name: 'Gulele',
+    summary:
+      'Gulele is in the north west, on the lower slopes of Entoto. It holds Shiro Meda and the main campus of Addis Ababa University at Sidist Kilo. Old homes, churches and new apartment blocks sit side by side.',
+    bestFor: 'Students, university staff and people who want an old, central area at a fair price.',
+    gettingAround: ['Main roads down to the centre', 'Many minibuses and blue taxis', 'A car helps on the steep roads'],
+    schools: ['Public and private schools across the area', 'University campus at Sidist Kilo'],
+    health: ['Hospitals and clinics near Sidist Kilo', 'Many chemists on the main roads'],
+    everyday: ['Shiro Meda market for clothes and food', 'Small shops and supermarkets', 'Cafés near the university'],
+    airportKm: 13,
+  },
+  Lideta: {
+    name: 'Lideta',
+    summary:
+      'Lideta sits just west of the centre. It holds the old Lideta church, former factory land and many new tall apartment blocks. The area is busy in the day and close to the main offices and markets.',
+    bestFor: 'People who want a short trip to the centre and a new apartment at a lower price.',
+    gettingAround: ['Short ride to the centre', 'Minibuses and blue taxis on every main road', 'Good road links to the ring road'],
+    schools: ['Public and private schools inside the area', 'Colleges a short drive away'],
+    health: ['Hospitals and clinics near the centre', 'Chemists on the main roads'],
+    everyday: ['Lideta market and small shops', 'Supermarkets and banks', 'Cafés and eating places'],
+    airportKm: 8,
+  },
+  'Kolfe Keranio': {
+    name: 'Kolfe Keranio',
+    summary:
+      'Kolfe Keranio is a large area in the west and holds one of the biggest populations in the city. It mixes new condominium blocks, old homes and small workshops. Prices are often lower than in the centre.',
+    bestFor: 'Families who want more space for a lower price and do not need to live in the centre.',
+    gettingAround: ['Main road to the centre and to the west', 'Minibuses on the main roads', 'A car helps inside the area'],
+    schools: ['Public and private schools in each part', 'More schools a short drive away'],
+    health: ['Health centres and clinics across the area', 'Hospitals a short drive away'],
+    everyday: ['Open markets and small shops', 'Supermarkets on the main road', 'Cheap eating places and cafés'],
+    airportKm: 12,
+  },
+  'Akaki Kality': {
+    name: 'Akaki Kality',
+    summary:
+      'Akaki Kality is in the far south, where the city meets open land. It holds factories, warehouses and the Kality dry port, and the light rail ends here. Land is cheaper and the air is quieter than in the centre.',
+    bestFor: 'Workers in the factories and warehouse parks, and people who want cheap land and a quiet street.',
+    gettingAround: ['Light rail line ends at Kality', 'Main road north to the centre', 'Minibuses and a car inside the area'],
+    schools: ['Public schools in each part', 'Private schools near the main road'],
+    health: ['Health centres and clinics', 'Hospitals a short drive north'],
+    everyday: ['Local markets and small shops', 'Supermarkets near the main road', 'Fuel stations and workshops'],
+    airportKm: 10,
+  },
 };
 
 /** The guide for a sub city. Unknown areas fall back to the whole city. */
 export function areaFor(subCity?: string | null): AreaInfo {
-  return (subCity && AREA_INFO[subCity]) || ADDIS;
+  if (!subCity) return ADDIS;
+  const key = subCity.trim();
+  if (AREA_INFO[key]) return AREA_INFO[key];
+  // Some records store the name with a different case or spacing.
+  const flat = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '');
+  const hit = Object.keys(AREA_INFO).find((k) => flat(k) === flat(key));
+  return hit ? AREA_INFO[hit] : ADDIS;
 }
