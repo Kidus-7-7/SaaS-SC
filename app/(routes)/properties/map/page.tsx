@@ -60,6 +60,7 @@ export default async function MapSearchPage({
       bathrooms: property.bathrooms,
       area_sqm: property.area_sqm,
       image: property.images?.[0],
+      images: property.images ?? [],
       lat: point.lat,
       lng: point.lng,
       distance_km: property.distance_km,

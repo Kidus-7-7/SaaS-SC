@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import L from 'leaflet';
 import { formatCurrency } from '@/lib/utils/format';
 import { imageAtWidth, isRemoteImage } from '@/lib/utils/images';
+import { CardGallery } from '@/components/property-card-gallery';
 import { RADIUS_CHOICES } from '@/lib/utils/geo';
 
 export type MapListing = {
@@ -22,6 +23,8 @@ export type MapListing = {
   bathrooms?: number;
   area_sqm?: number;
   image?: string;
+  /** All the photos of the home. The small card in the list can swipe through them. */
+  images?: string[];
   lat: number;
   lng: number;
   distance_km?: number;
@@ -452,7 +455,9 @@ export default function LeafletMap({ listings, center, zoom, filters, showList =
                     }`}
                   >
                     <div className="relative h-[76px] w-[96px] shrink-0 overflow-hidden rounded bg-gray-100">
-                      {listing.image ? (
+                      {listing.images && listing.images.length > 1 ? (
+                        <CardGallery images={listing.images} alt={listing.title} compact />
+                      ) : listing.image ? (
                         <Image
                           src={imageAtWidth(listing.image, 240, 50)}
                           alt={listing.title}
