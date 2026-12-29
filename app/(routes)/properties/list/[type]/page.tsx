@@ -48,19 +48,24 @@ export default async function ListPage({
   const canSaveSearch = Object.keys(savedFilters).length > 1;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold">
+          <p className="eyebrow">{listingType === 'rent' ? 'Rent' : 'Buy'}</p>
+          <h1 className="mt-1.5 text-3xl sm:text-4xl font-extrabold tracking-tight">
             {listingType === 'rent' ? 'Homes for rent' : 'Homes for sale'} in Ethiopia
           </h1>
-          <p className="text-gray-600 mt-1">{properties.length} properties found</p>
+          <p className="text-gray-600 mt-2">
+            <span className="inline-flex items-center rounded-full bg-white px-3 py-1 text-sm shadow-card ring-1 ring-black/5">
+              {properties.length} properties found
+            </span>
+          </p>
         </div>
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3">
           {canSaveSearch && <SaveSearchButton filters={savedFilters} loggedIn={Boolean(user)} />}
           <Link
             href={`/properties/map?type=${listingType === 'rent' ? 'rent' : 'buy'}`}
-            className="text-sm font-medium underline"
+            className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-4 py-2 text-sm font-medium text-gray-800 shadow-card transition-colors hover:border-primary/30 hover:text-primary"
           >
             View on map
           </Link>
@@ -69,7 +74,7 @@ export default async function ListPage({
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
         <aside className="lg:col-span-1">
-          <form method="get" className="rounded-lg border p-5 space-y-4 bg-white">
+          <form method="get" className="rounded-2xl border border-black/5 bg-white p-5 space-y-4 shadow-card lg:sticky lg:top-24">
             <div>
               <Label htmlFor="q">Keyword</Label>
               <Input id="q" name="q" defaultValue={sp.q || ''} placeholder="Bole, villa, garden..." />
@@ -133,17 +138,17 @@ export default async function ListPage({
 
           <div className="mt-6 space-y-4">
             <AdSlot slot="list" />
-            <div className="rounded-lg border p-4 text-sm text-gray-600">
-              <p className="font-medium text-gray-900 mb-1">Are you an agent?</p>
+            <div className="rounded-2xl border border-primary/10 bg-primary/5 p-5 text-sm text-gray-700">
+              <p className="font-semibold text-gray-900 mb-1">Are you an agent?</p>
               <p>Get a verified profile and see how many people view your listings.</p>
-              <Link href="/pricing" className="mt-2 inline-block font-medium underline">See plans</Link>
+              <Link href="/pricing" className="mt-2 inline-block font-medium text-primary hover:underline">See plans</Link>
             </div>
           </div>
         </aside>
 
         <div className="lg:col-span-3">
           {properties.length === 0 ? (
-            <div className="rounded-lg border p-10 text-center">
+            <div className="rounded-2xl border border-black/5 bg-white p-10 text-center shadow-card">
               <p className="font-medium">No property matches these filters.</p>
               <p className="text-gray-600 mt-1">Try a wider price range or another area.</p>
               <Link href={`/properties/list/${type}`} className="inline-block mt-4">

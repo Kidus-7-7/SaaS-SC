@@ -415,7 +415,7 @@ export default function LeafletMap({ listings, center, zoom, filters, showList =
               <button
                 type="button"
                 onClick={searchRadius}
-                className="mt-2 w-full rounded-md bg-gray-900 px-3 py-1.5 text-sm font-semibold text-white hover:bg-gray-800"
+                className="mt-2 w-full rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
               >
                 Search this radius
               </button>

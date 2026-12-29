@@ -62,18 +62,18 @@ export function ContactForm({
 
   return (
     <form onSubmit={submit} className="space-y-3">
-      <div className="flex rounded-md border p-1">
+      <div className="flex rounded-xl bg-gray-100 p-1">
         <button
           type="button"
           onClick={() => setKind('contact')}
-          className={`flex-1 rounded px-3 py-1.5 text-sm ${kind === 'contact' ? 'bg-black text-white' : 'text-gray-600'}`}
+          className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${kind === 'contact' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}
         >
           Ask a question
         </button>
         <button
           type="button"
           onClick={() => setKind('tour')}
-          className={`flex-1 rounded px-3 py-1.5 text-sm ${kind === 'tour' ? 'bg-black text-white' : 'text-gray-600'}`}
+          className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${kind === 'tour' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}
         >
           Book a viewing
         </button>

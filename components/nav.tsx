@@ -33,21 +33,25 @@ export function Nav({ user }: { user: NavUser }) {
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + '/');
 
   return (
-    <header className="border-b bg-white sticky top-0 z-40">
+    <header className="sticky top-0 z-40 border-b border-black/5 bg-white/85 backdrop-blur-md">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex h-16 items-center justify-between gap-4">
-          <Link href="/" className="flex items-center gap-2 shrink-0">
-            <Building2 className="h-6 w-6" />
-            <span className="text-lg font-bold tracking-tight">Addis Balebet</span>
+          <Link href="/" className="flex items-center gap-2.5 shrink-0">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-card">
+              <Building2 className="h-5 w-5" />
+            </span>
+            <span className="font-display text-[17px] font-extrabold tracking-tight">Addis Balebet</span>
           </Link>
 
-          <nav className="hidden lg:flex items-center gap-1">
+          <nav className="hidden lg:flex items-center gap-0.5">
             {links.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
-                className={`px-3 py-2 rounded-md text-sm font-medium hover:bg-gray-100 ${
-                  isActive(link.href) ? 'bg-gray-100' : 'text-gray-700'
+                className={`px-3 py-2 rounded-full text-[13px] font-medium transition-colors ${
+                  isActive(link.href)
+                    ? 'bg-primary/10 text-primary'
+                    : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
                 }`}
               >
                 {link.label}
@@ -55,39 +59,43 @@ export function Nav({ user }: { user: NavUser }) {
             ))}
           </nav>
 
-          <div className="hidden lg:flex items-center gap-2">
+          <div className="hidden lg:flex items-center gap-1.5">
             {user ? (
               <>
-                <Link href="/messages" className="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-100">
+                <Link href="/messages" className="px-3 py-2 rounded-full text-[13px] font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900">
                   Messages
                 </Link>
-                <Link href="/dashboard" className="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-100">
+                <Link href="/dashboard" className="px-3 py-2 rounded-full text-[13px] font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900">
                   Dashboard
                 </Link>
                 {user.role === 'admin' && (
-                  <Link href="/admin" className="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-100">
+                  <Link href="/admin" className="px-3 py-2 rounded-full text-[13px] font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900">
                     Admin
                   </Link>
                 )}
-                <span className="text-sm text-gray-500 max-w-[120px] truncate">{user.full_name}</span>
-                <Button variant="outline" size="sm" onClick={logout}>
+                <span className="text-[13px] text-gray-500 max-w-[120px] truncate">{user.full_name}</span>
+                <Button variant="outline" size="sm" className="rounded-full" onClick={logout}>
                   Log out
                 </Button>
               </>
             ) : (
               <>
                 <Link href="/login">
-                  <Button variant="ghost" size="sm">Log in</Button>
+                  <Button variant="ghost" size="sm" className="rounded-full text-gray-700">
+                    Log in
+                  </Button>
                 </Link>
                 <Link href="/signup">
-                  <Button size="sm">Sign up</Button>
+                  <Button size="sm" className="rounded-full px-4 shadow-card">
+                    Sign up
+                  </Button>
                 </Link>
               </>
             )}
           </div>
 
           <button
-            className="lg:hidden inline-flex items-center justify-center rounded-md p-2 hover:bg-gray-100"
+            className="lg:hidden inline-flex items-center justify-center rounded-xl p-2 hover:bg-gray-100"
             onClick={() => setOpen(!open)}
             aria-label="Toggle menu"
           >
@@ -96,44 +104,48 @@ export function Nav({ user }: { user: NavUser }) {
         </div>
 
         {open && (
-          <div className="lg:hidden border-t py-3 space-y-1">
+          <div className="lg:hidden border-t border-black/5 py-3 space-y-1">
             {links.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
                 onClick={() => setOpen(false)}
-                className="block px-3 py-2 rounded-md text-base font-medium hover:bg-gray-100"
+                className={`block px-3 py-2 rounded-xl text-base font-medium ${
+                  isActive(link.href) ? 'bg-primary/10 text-primary' : 'hover:bg-gray-100'
+                }`}
               >
                 {link.label}
               </Link>
             ))}
-            {user ? (
-              <>
-                <Link href="/dashboard" onClick={() => setOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-md text-base hover:bg-gray-100">
-                  <LayoutDashboard className="h-4 w-4" /> Dashboard
-                </Link>
-                <Link href="/messages" onClick={() => setOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-md text-base hover:bg-gray-100">
-                  <MessageSquare className="h-4 w-4" /> Messages
-                </Link>
-                {user.role === 'admin' && (
-                  <Link href="/admin" onClick={() => setOpen(false)} className="block px-3 py-2 rounded-md text-base hover:bg-gray-100">
-                    Admin
+            <div className="pt-2 mt-2 border-t border-black/5 space-y-1">
+              {user ? (
+                <>
+                  <Link href="/dashboard" onClick={() => setOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-xl text-base hover:bg-gray-100">
+                    <LayoutDashboard className="h-4 w-4" /> Dashboard
                   </Link>
-                )}
-                <button onClick={logout} className="block w-full text-left px-3 py-2 rounded-md text-base hover:bg-gray-100">
-                  Log out ({user.full_name})
-                </button>
-              </>
-            ) : (
-              <>
-                <Link href="/login" onClick={() => setOpen(false)} className="block px-3 py-2 rounded-md text-base hover:bg-gray-100">
-                  Log in
-                </Link>
-                <Link href="/signup" onClick={() => setOpen(false)} className="block px-3 py-2 rounded-md text-base hover:bg-gray-100">
-                  Sign up
-                </Link>
-              </>
-            )}
+                  <Link href="/messages" onClick={() => setOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-xl text-base hover:bg-gray-100">
+                    <MessageSquare className="h-4 w-4" /> Messages
+                  </Link>
+                  {user.role === 'admin' && (
+                    <Link href="/admin" onClick={() => setOpen(false)} className="block px-3 py-2 rounded-xl text-base hover:bg-gray-100">
+                      Admin
+                    </Link>
+                  )}
+                  <button onClick={logout} className="block w-full text-left px-3 py-2 rounded-xl text-base hover:bg-gray-100">
+                    Log out ({user.full_name})
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link href="/login" onClick={() => setOpen(false)} className="block px-3 py-2 rounded-xl text-base hover:bg-gray-100">
+                    Log in
+                  </Link>
+                  <Link href="/signup" onClick={() => setOpen(false)} className="block px-3 py-2 rounded-xl text-base font-semibold text-primary hover:bg-primary/5">
+                    Sign up
+                  </Link>
+                </>
+              )}
+            </div>
           </div>
         )}
       </div>

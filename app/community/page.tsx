@@ -34,14 +34,14 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
           <Link
             key={value}
             href={value === 'all' ? '/community' : `/community?category=${value}`}
-            className={`rounded-full border px-3 py-1 text-sm ${category === value ? 'bg-black text-white border-black' : 'hover:bg-gray-50'}`}
+            className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors ${category === value ? 'border-primary bg-primary text-primary-foreground' : 'border-black/10 bg-white text-gray-700 hover:border-primary/30 hover:text-primary'}`}
           >
             {label}
           </Link>
         ))}
       </div>
 
-      <div className="mt-6 divide-y rounded-lg border">
+      <div className="mt-6 divide-y overflow-hidden rounded-2xl border border-black/5 bg-white shadow-card">
         {topics.length === 0 && <p className="p-8 text-center text-gray-600">No topic in this category yet.</p>}
         {topics.map((topic: any) => (
           <Link key={topic.id} href={`/community/${topic.id}`} className="block p-5 hover:bg-gray-50">

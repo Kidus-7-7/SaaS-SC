@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Search } from 'lucide-react';
+import { Search, MapPin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export function HeroSearch() {
@@ -18,26 +18,35 @@ export function HeroSearch() {
   };
 
   return (
-    <form onSubmit={submit} className="w-full max-w-2xl mx-auto bg-white rounded-lg p-2 flex flex-col sm:flex-row gap-2 shadow-lg">
-      <div className="flex rounded-md border p-1">
+    <form
+      onSubmit={submit}
+      className="w-full max-w-3xl mx-auto rounded-2xl bg-white/95 p-2 shadow-glass ring-1 ring-black/5 backdrop-blur-md flex flex-col sm:flex-row items-stretch gap-2"
+    >
+      <div className="flex rounded-xl bg-gray-100 p-1 shrink-0">
         {['buy', 'rent'].map((option) => (
           <button
             key={option}
             type="button"
             onClick={() => setType(option)}
-            className={`px-3 py-1 text-sm rounded capitalize ${type === option ? 'bg-black text-white' : 'text-gray-600'}`}
+            className={`px-4 py-2 text-sm font-semibold rounded-lg capitalize transition-colors ${
+              type === option ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-800'
+            }`}
           >
             {option}
           </button>
         ))}
       </div>
-      <input
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="Bole, CMC, apartment, villa..."
-        className="flex-1 h-11 px-3 rounded-md border-0 focus:ring-0 text-base"
-      />
-      <Button type="submit" size="lg" className="h-11">
+      <div className="relative flex-1">
+        <MapPin className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Bole, CMC, apartment, villa..."
+          aria-label="Search homes"
+          className="h-12 w-full rounded-xl border-0 bg-transparent pl-10 pr-3 text-base placeholder:text-gray-400 focus:ring-0"
+        />
+      </div>
+      <Button type="submit" size="lg" className="h-12 rounded-xl px-6 shrink-0">
         <Search className="h-5 w-5 mr-2" /> Search
       </Button>
     </form>
