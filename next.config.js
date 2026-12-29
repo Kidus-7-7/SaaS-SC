@@ -18,6 +18,14 @@ const nextConfig = {
       static: 300,
     },
   },
+  async rewrites() {
+    return {
+      // Pictures a seller uploads are not in the build, so the server reads them from disk.
+      beforeFiles: [{ source: '/uploads/:path*', destination: '/api/media/:path*' }],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   async redirects() {
     return [
       { source: '/buy', destination: '/properties/list/buy', permanent: false },

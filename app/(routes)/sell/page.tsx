@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { TourCapture, type TourRoomDraft } from '@/components/sell/tour-capture';
 
 const SUB_CITIES = [
   'Bole', 'CMC', 'Kirkos', 'Yeka', 'Sarbet', 'Nifas Silk-Lafto', 'Addis Ketema',
@@ -52,6 +53,7 @@ export default function SellPage() {
   const [subCity, setSubCity] = useState('Bole');
   const [point, setPoint] = useState<{ lat: number; lng: number } | null>(null);
   const [features, setFeatures] = useState<string[]>([]);
+  const [tourRooms, setTourRooms] = useState<TourRoomDraft[]>([]);
   const [featuresOpen, setFeaturesOpen] = useState(false);
   const featuresRef = useRef<HTMLDivElement>(null);
 
@@ -74,6 +76,10 @@ export default function SellPage() {
     setLoading(true);
     setError(null);
     const formData = new FormData(e.currentTarget);
+
+    // The 360 photos live in React state, so add them to the form here.
+    tourRooms.forEach((room) => formData.append('tour_images', room.file, room.file.name));
+    formData.set('tour_rooms', JSON.stringify(tourRooms.map((room) => ({ name: room.name }))));
 
     const res = await fetch('/api/properties', { method: 'POST', body: formData });
     const json = await res.json();
@@ -277,9 +283,15 @@ export default function SellPage() {
             <p className="text-xs text-gray-500 mt-1">Add 3 to 8 clear photos. You can select more than one file.</p>
           </div>
           <div>
-            <Label htmlFor="tour_url">Virtual tour link (optional)</Label>
+            <Label>3D walkthrough (optional)</Label>
+            <div className="mt-1">
+              <TourCapture value={tourRooms} onChange={setTourRooms} />
+            </div>
+          </div>
+          <div>
+            <Label htmlFor="tour_url">Video tour link (optional)</Label>
             <Input id="tour_url" name="tour_url" placeholder="https://youtube.com/watch?v=..." />
-            <p className="text-xs text-gray-500 mt-1">Paste a YouTube link or a 360 tour link. It will show on your listing page.</p>
+            <p className="text-xs text-gray-500 mt-1">Paste a YouTube link. It will show on your listing page.</p>
           </div>
         </section>
 

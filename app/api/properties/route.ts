@@ -69,12 +69,24 @@ export async function POST(request: Request) {
     tour_url = idMatch ? `https://www.youtube.com/embed/${idMatch[1]}` : tourRaw;
   }
 
+  // The 3D walkthrough: one 360 photo for each room, all taken with a phone.
+  const roomFiles = form.getAll('tour_images').filter((f): f is File => f instanceof File && f.size > 0).slice(0, 8);
+  const roomUrls = await saveImages(roomFiles);
+  let roomNames: string[] = [];
+  try {
+    const parsed = JSON.parse(text('tour_rooms') || '[]');
+    if (Array.isArray(parsed)) roomNames = parsed.map((room) => String(room?.name || '').slice(0, 40));
+  } catch {
+    roomNames = [];
+  }
+  const tour_rooms = roomUrls.map((url, index) => ({ name: roomNames[index] || `Room ${index + 1}`, url }));
+
   const features = text('features').split(',').map((f) => f.trim()).filter(Boolean);
   const property = createProperty({
     title, description, property_type, listing_type, price,
     bedrooms: num('bedrooms'), bathrooms: num('bathrooms'), area_sqm: num('area_sqm'),
     address: text('address'), sub_city: text('sub_city'), city: text('city') || 'Addis Ababa',
-    features, images: urls, tour_url, owner_id: user.id,
+    features, images: urls, tour_url, tour_rooms, owner_id: user.id,
     // The exact point the owner put on the map. Empty means the centre of the sub city.
     latitude: Number(text('latitude')) || undefined,
     longitude: Number(text('longitude')) || undefined,

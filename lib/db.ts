@@ -83,6 +83,7 @@ function migrate(db: DatabaseSync) {
       features TEXT DEFAULT '[]',
       images TEXT DEFAULT '[]',
       tour_url TEXT,
+      tour_rooms TEXT DEFAULT '[]',
       owner_id TEXT NOT NULL,
       agent_id TEXT,
       featured INTEGER DEFAULT 0,
@@ -257,6 +258,10 @@ function migrate(db: DatabaseSync) {
   if (!userCols.includes('email_verified')) db.exec('ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1');
   // Old accounts stay checked. Only new signups must confirm their phone.
   if (!userCols.includes('phone_verified')) db.exec('ALTER TABLE users ADD COLUMN phone_verified INTEGER NOT NULL DEFAULT 1');
+
+  // Added for the 3D walkthrough: one phone 360 photo for each room.
+  const propertyCols = (db.prepare('PRAGMA table_info(properties)').all() as Row[]).map((c) => String(c.name));
+  if (!propertyCols.includes('tour_rooms')) db.exec("ALTER TABLE properties ADD COLUMN tour_rooms TEXT DEFAULT '[]'");
 
   const existing = db.prepare('SELECT COUNT(*) AS n FROM users').get() as Row;
   if (Number(existing.n) === 0) seed(db);
@@ -512,14 +517,30 @@ function seed(db: DatabaseSync) {
 /* Helpers                                                             */
 /* ------------------------------------------------------------------ */
 
+export type TourRoom = { name: string; url: string };
+
+/** Read the room list of the 3D walkthrough. A bad value gives an empty list. */
+function parseTourRooms(raw: unknown): TourRoom[] {
+  try {
+    const parsed = JSON.parse(String(raw || '[]'));
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((room) => room && room.url)
+      .map((room) => ({ name: String(room.name || 'Room'), url: String(room.url) }));
+  } catch {
+    return [];
+  }
+}
+
 function parseProperty(row: Row): DbProperty | null {
   if (!row) return null;
   return {
     ...row,
     features: JSON.parse(row.features || '[]'),
     images: JSON.parse(row.images || '[]'),
+    tour_rooms: parseTourRooms(row.tour_rooms),
     featured: Boolean(row.featured),
-  } as DbProperty;
+  } as unknown as DbProperty;
 }
 
 export type PropertyFilter = {
@@ -674,7 +695,7 @@ export function createProperty(input: {
   title: string; description: string; property_type: string; listing_type: string;
   price: number; bedrooms?: number; bathrooms?: number; area_sqm?: number;
   address?: string; sub_city?: string; city?: string; features?: string[];
-  images?: string[]; tour_url?: string; owner_id: string; featured?: boolean;
+  images?: string[]; tour_url?: string; tour_rooms?: TourRoom[]; owner_id: string; featured?: boolean;
   latitude?: number; longitude?: number;
 }) {
   const db = getDb();
@@ -689,12 +710,13 @@ export function createProperty(input: {
     sub_city: input.sub_city,
   });
   db.prepare(`INSERT INTO properties
-    (id, title, description, property_type, listing_type, status, price, bedrooms, bathrooms, area_sqm, address, sub_city, city, features, images, tour_url, owner_id, agent_id, featured, latitude, longitude)
-    VALUES (?,?,?,?,?,'pending',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    (id, title, description, property_type, listing_type, status, price, bedrooms, bathrooms, area_sqm, address, sub_city, city, features, images, tour_url, tour_rooms, owner_id, agent_id, featured, latitude, longitude)
+    VALUES (?,?,?,?,?,'pending',?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
     id, input.title, input.description, input.property_type, input.listing_type, input.price,
     input.bedrooms ?? 0, input.bathrooms ?? 0, input.area_sqm ?? 0, input.address ?? '',
     input.sub_city ?? '', input.city ?? 'Addis Ababa', JSON.stringify(input.features ?? []),
-    JSON.stringify(input.images ?? []), input.tour_url ?? null, input.owner_id, agentId, input.featured ? 1 : 0,
+    JSON.stringify(input.images ?? []), input.tour_url ?? null, JSON.stringify(input.tour_rooms ?? []),
+    input.owner_id, agentId, input.featured ? 1 : 0,
     point.lat, point.lng
   );
   return getProperty(id);

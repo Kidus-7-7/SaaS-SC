@@ -3,7 +3,7 @@ import Image from 'next/image';
 import { notFound } from 'next/navigation';
 import {
   Bed, Bath, Square, MapPin, PlayCircle, CalendarDays, ShieldCheck,
-  Bus, GraduationCap, Stethoscope, ShoppingBasket, Plane, TrendingUp,
+  Bus, GraduationCap, Stethoscope, ShoppingBasket, Plane, TrendingUp, Rotate3d,
 } from 'lucide-react';
 import { areaStats, getProperty, listProperties } from '@/lib/db';
 import { areaFor } from '@/lib/utils/areas';
@@ -12,6 +12,7 @@ import { getSessionUser } from '@/lib/auth';
 import { formatCurrency } from '@/lib/utils/format';
 import { ContactForm } from '@/components/property/contact-form';
 import { TourVideo } from '@/components/property/tour-video';
+import { Tour360 } from '@/components/property/tour-360';
 import { SaveButton } from '@/components/property/save-button';
 import { PropertyGallery } from '@/components/property/gallery';
 import { PropertyCard } from '@/components/property-card';
@@ -198,10 +199,22 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
             </div>
           </section>
 
+          {Array.isArray(property.tour_rooms) && property.tour_rooms.length > 0 && (
+            <section className="rounded-lg border p-6">
+              <h2 className="text-xl font-semibold mb-1 flex items-center gap-2">
+                <Rotate3d className="h-5 w-5" /> 3D walkthrough
+              </h2>
+              <p className="mb-3 text-sm text-gray-600">
+                Photos taken with the seller&apos;s phone. Drag the picture to look around, then pick a room below.
+              </p>
+              <Tour360 rooms={property.tour_rooms} title={property.title} />
+            </section>
+          )}
+
           {property.tour_url && (
             <section className="rounded-lg border p-6">
               <h2 className="text-xl font-semibold mb-3 flex items-center gap-2">
-                <PlayCircle className="h-5 w-5" /> Virtual tour
+                <PlayCircle className="h-5 w-5" /> Video tour
               </h2>
               <TourVideo url={property.tour_url} title={property.title} />
             </section>
