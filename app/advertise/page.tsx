@@ -76,7 +76,7 @@ export default async function AdvertisePage() {
         <div className="rounded-lg border p-6 bg-gray-50">
           <h2 className="text-xl font-semibold">How it works</h2>
           <ol className="mt-3 space-y-3 text-sm text-gray-700 list-decimal list-inside">
-            <li>Send the request form with your headline and image.</li>
+            <li>Choose the type of ad and the placement. Add your headline and image.</li>
             <li>Our team reviews the creative and confirms the slot.</li>
             <li>Pay by Chapa or Telebirr for the first month.</li>
             <li>Your card goes live and you get a monthly view and click report.</li>

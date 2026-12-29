@@ -146,6 +146,7 @@ function migrate(db: DatabaseSync) {
       image_url TEXT,
       link_url TEXT,
       slot TEXT NOT NULL DEFAULT 'sidebar',
+      ad_type TEXT NOT NULL DEFAULT 'banner',
       price REAL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'pending',
       starts_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -246,6 +247,10 @@ function migrate(db: DatabaseSync) {
   const paymentCols = (db.prepare('PRAGMA table_info(payments)').all() as Row[]).map((c) => String(c.name));
   if (!paymentCols.includes('plan_code')) db.exec('ALTER TABLE payments ADD COLUMN plan_code TEXT');
   if (!paymentCols.includes('chapa_ref')) db.exec('ALTER TABLE payments ADD COLUMN chapa_ref TEXT');
+
+  // Added so each ad request says which kind of ad the company wants.
+  const adCols = (db.prepare('PRAGMA table_info(ads)').all() as Row[]).map((c) => String(c.name));
+  if (!adCols.includes('ad_type')) db.exec("ALTER TABLE ads ADD COLUMN ad_type TEXT NOT NULL DEFAULT 'banner'");
 
   // Old accounts stay verified. Only new signups must confirm their email.
   const userCols = (db.prepare('PRAGMA table_info(users)').all() as Row[]).map((c) => String(c.name));
@@ -871,12 +876,12 @@ export function listAllAds() {
   return getDb().prepare('SELECT * FROM ads ORDER BY created_at DESC').all() as Row[];
 }
 
-export function createAd(input: { advertiser: string; title: string; body?: string; image_url?: string; link_url?: string; slot: string; price?: number }) {
+export function createAd(input: { advertiser: string; title: string; body?: string; image_url?: string; link_url?: string; slot: string; ad_type?: string; price?: number }) {
   const db = getDb();
-  db.prepare(`INSERT INTO ads (id, advertiser, title, body, image_url, link_url, slot, price, status)
-    VALUES (?,?,?,?,?,?,?,?,'pending')`).run(
+  db.prepare(`INSERT INTO ads (id, advertiser, title, body, image_url, link_url, slot, ad_type, price, status)
+    VALUES (?,?,?,?,?,?,?,?,?,'pending')`).run(
     randomUUID(), input.advertiser, input.title, input.body ?? '', input.image_url ?? null,
-    input.link_url ?? null, input.slot, input.price ?? 0
+    input.link_url ?? null, input.slot, input.ad_type ?? 'banner', input.price ?? 0
   );
 }
 

@@ -4,6 +4,7 @@ import { getSessionUser } from '@/lib/auth';
 import { adminOverview } from '@/lib/db';
 import { AdminActions } from '@/components/admin/admin-actions';
 import { formatCurrency } from '@/lib/utils/format';
+import { adTypeLabel } from '@/lib/utils/ads';
 
 export default async function AdminPage() {
   const user = await getSessionUser();
@@ -77,7 +78,7 @@ export default async function AdminPage() {
               <div key={ad.id} className="rounded-lg border p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div>
                   <p className="font-medium">{ad.advertiser} — {ad.title}</p>
-                  <p className="text-sm text-gray-600">{ad.slot} · {formatCurrency(ad.price)} suggested</p>
+                  <p className="text-sm text-gray-600">{adTypeLabel(ad.ad_type)} · {ad.slot} · {formatCurrency(ad.price)} suggested</p>
                 </div>
                 <div className="flex gap-2">
                   <AdminActions id={ad.id} action="approve_ad" label="Approve" variant="default" />
@@ -121,7 +122,7 @@ export default async function AdminPage() {
           {data.ads.map((ad: any) => (
             <div key={ad.id} className="rounded-lg border p-3 flex items-center justify-between gap-3 text-sm">
               <span>{ad.advertiser} — {ad.title}</span>
-              <span className="text-gray-600 capitalize">{ad.slot} · {ad.status}</span>
+              <span className="text-gray-600">{adTypeLabel(ad.ad_type)} · <span className="capitalize">{ad.slot}</span> · {ad.status}</span>
             </div>
           ))}
         </div>

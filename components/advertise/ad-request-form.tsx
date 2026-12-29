@@ -6,9 +6,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { AD_TYPES } from '@/lib/utils/ads';
 
 export function AdRequestForm({ loggedIn }: { loggedIn: boolean }) {
   const router = useRouter();
+  const [adType, setAdType] = useState('');
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -52,6 +54,23 @@ export function AdRequestForm({ loggedIn }: { loggedIn: boolean }) {
   return (
     <form onSubmit={submit} className="rounded-lg border p-5 space-y-3">
       <div>
+        <Label htmlFor="ad_type">Type of ad</Label>
+        <select
+          id="ad_type"
+          name="ad_type"
+          required
+          value={adType}
+          onChange={(e) => setAdType(e.target.value)}
+          className="mt-1 rounded-md border p-2 w-full"
+        >
+          <option value="">Choose the type of ad you want</option>
+          {AD_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
+        </select>
+        <p className="mt-1 text-xs text-gray-600">
+          {AD_TYPES.find((type) => type.value === adType)?.detail || 'Pick one type. The price depends on the placement below.'}
+        </p>
+      </div>
+      <div>
         <Label htmlFor="advertiser">Business name</Label>
         <Input id="advertiser" name="advertiser" required />
       </div>
@@ -78,8 +97,9 @@ export function AdRequestForm({ loggedIn }: { loggedIn: boolean }) {
         </div>
       </div>
       <div>
-        <Label htmlFor="image_url">Image link (optional)</Label>
-        <Input id="image_url" name="image_url" placeholder="https://images.unsplash.com/..." />
+        <Label htmlFor="image_url">Image link {adType === 'banner' ? '' : '(optional)'}</Label>
+        <Input id="image_url" name="image_url" required={adType === 'banner'} placeholder="https://images.unsplash.com/..." />
+        {adType === 'banner' && <p className="mt-1 text-xs text-gray-600">A banner image ad needs a picture.</p>}
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <Button type="submit" disabled={loading}>{loading ? 'Sending...' : 'Request this slot'}</Button>
