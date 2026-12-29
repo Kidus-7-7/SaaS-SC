@@ -265,6 +265,7 @@ function migrate(db: DatabaseSync) {
   ensureSampleData(db);
   ensureSampleDataV3(db);
   removeTestAccount(db);
+  removeOldTestAccounts(db);
 }
 
 /**
@@ -272,11 +273,29 @@ function migrate(db: DatabaseSync) {
  * Runs one time per database. If the account is not there, it does nothing.
  */
 function removeTestAccount(db: DatabaseSync) {
-  const done = db.prepare("SELECT value FROM app_meta WHERE key = 'remove_test_account_1'").get() as Row | undefined;
+  deleteAccountsOnce(db, 'remove_test_account_1', ['opqdnqmc@guerrillamailblock.com']);
+}
+
+/** The other test accounts that were made while checking the live site. */
+function removeOldTestAccounts(db: DatabaseSync) {
+  deleteAccountsOnce(db, 'remove_test_account_2', [
+    'kidusbiniyam707+live@gmail.com',
+    'probe-check@addisbalebet.com',
+    'diskcheck1@addisbalebet.com',
+  ]);
+}
+
+/**
+ * Delete accounts by email, one time per database. The homes they posted,
+ * and their saved items and messages, go with them.
+ */
+function deleteAccountsOnce(db: DatabaseSync, flag: string, emails: string[]) {
+  const done = db.prepare('SELECT value FROM app_meta WHERE key = ?').get(flag) as Row | undefined;
   if (done) return;
 
-  const user = db.prepare("SELECT id FROM users WHERE email = 'opqdnqmc@guerrillamailblock.com'").get() as Row | undefined;
-  if (user) {
+  for (const email of emails) {
+    const user = db.prepare('SELECT id FROM users WHERE email = ?').get(email) as Row | undefined;
+    if (!user) continue;
     const id = String(user.id);
     db.prepare('DELETE FROM properties WHERE owner_id = ? OR agent_id = ?').run(id, id);
     db.prepare('DELETE FROM messages WHERE sender_id = ?').run(id);
@@ -291,7 +310,7 @@ function removeTestAccount(db: DatabaseSync) {
     db.prepare('DELETE FROM users WHERE id = ?').run(id);
   }
 
-  db.prepare("INSERT INTO app_meta (key, value) VALUES ('remove_test_account_1', datetime('now'))").run();
+  db.prepare('INSERT INTO app_meta (key, value) VALUES (?, datetime(\'now\'))').run(flag);
 }
 
 /**
