@@ -14,10 +14,22 @@ const config: Config = {
         'gradient-conic':
           'conic-gradient(from 180deg at 50% 50%, var(--tw-gradient-stops))',
       },
+      fontFamily: {
+        sans: ['var(--font-sans)', 'system-ui', 'sans-serif'],
+        display: ['var(--font-display)', 'var(--font-sans)', 'system-ui', 'sans-serif'],
+      },
       borderRadius: {
         lg: 'var(--radius)',
         md: 'calc(var(--radius) - 2px)',
         sm: 'calc(var(--radius) - 4px)',
+        xl: 'calc(var(--radius) + 0.1rem)',
+        '2xl': 'calc(var(--radius) + 0.35rem)',
+        '3xl': 'calc(var(--radius) + 0.85rem)',
+      },
+      boxShadow: {
+        card: '0 1px 2px rgba(16, 24, 20, 0.04), 0 8px 24px -16px rgba(16, 24, 20, 0.18)',
+        soft: '0 2px 6px rgba(16, 24, 20, 0.05), 0 24px 48px -24px rgba(16, 24, 20, 0.28)',
+        glass: '0 8px 32px -8px rgba(11, 31, 26, 0.35)',
       },
       colors: {
         background: 'hsl(var(--background))',
