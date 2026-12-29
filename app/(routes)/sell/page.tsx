@@ -54,6 +54,8 @@ export default function SellPage() {
   const [point, setPoint] = useState<{ lat: number; lng: number } | null>(null);
   const [features, setFeatures] = useState<string[]>([]);
   const [tourRooms, setTourRooms] = useState<TourRoomDraft[]>([]);
+  // The price is kept as a grouped text, such as 1,500,000.
+  const [price, setPrice] = useState('');
   const [featuresOpen, setFeaturesOpen] = useState(false);
   const featuresRef = useRef<HTMLDivElement>(null);
 
@@ -141,7 +143,23 @@ export default function SellPage() {
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
               <Label htmlFor="price">Price (ETB)</Label>
-              <Input id="price" name="price" type="number" min={0} required />
+              <Input
+                id="price"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="1,500,000"
+                value={price}
+                onChange={(event) => {
+                  const digits = event.target.value.replace(/[^0-9]/g, '').slice(0, 15);
+                  setPrice(digits.replace(/\B(?=(\d{3})+(?!\d))/g, ','));
+                }}
+                required
+              />
+              <input type="hidden" name="price" value={price.replace(/,/g, '')} />
+              <p className="mt-1 text-xs text-gray-500">
+                {price ? `ETB ${price}` : 'Type the numbers only. The commas appear for you.'}
+              </p>
             </div>
             <div>
               <Label htmlFor="area_sqm">Area (m²)</Label>
