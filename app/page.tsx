@@ -22,18 +22,18 @@ export default function HomePage() {
               'radial-gradient(60% 90% at 50% 0%, rgba(20,101,78,0.85) 0%, rgba(11,31,26,0) 70%), radial-gradient(40% 60% at 85% 10%, rgba(245,158,11,0.18) 0%, rgba(11,31,26,0) 70%)',
           }}
         />
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-20 sm:pt-20 sm:pb-24 text-center">
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-8 sm:pt-14 sm:pb-10 text-center">
           <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-medium text-white/80 backdrop-blur">
             <ShieldCheck className="h-3.5 w-3.5" /> Every listing reviewed by our team
           </span>
           <h1 className="mt-6 text-4xl md:text-5xl font-extrabold text-white tracking-tight">
             Find your next home in Ethiopia
           </h1>
-          <p className="text-base sm:text-lg text-white/70 mt-4 mb-8 max-w-2xl mx-auto">
+          <p className="text-base sm:text-lg text-white/70 mt-4 mb-6 max-w-2xl mx-auto">
             Verified listings in Addis Ababa, virtual tours, agent profiles and market insight. One place for buyers, renters, sellers and agents.
           </p>
           <HeroSearch />
-          <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl mx-auto text-sm">
+          <div className="mt-7 grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl mx-auto text-sm">
             <span className="flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-white/80 backdrop-blur">
               <Building2 className="h-4 w-4 text-emerald-300" /> {counts.properties} active listings
             </span>
