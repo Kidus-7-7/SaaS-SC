@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
+import { Check, ChevronDown } from 'lucide-react';
 import { SUB_CITY_CENTERS } from '@/lib/utils/geo';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,6 +13,26 @@ import { Textarea } from '@/components/ui/textarea';
 const SUB_CITIES = [
   'Bole', 'CMC', 'Kirkos', 'Yeka', 'Sarbet', 'Nifas Silk-Lafto', 'Addis Ketema',
   'Gulele', 'Lideta', 'Kolfe Keranio', 'Akaki Kality',
+];
+
+// The features a seller can choose. They pick as many as they need.
+const FEATURE_GROUPS: { label: string; items: string[] }[] = [
+  {
+    label: 'Home',
+    items: [
+      'Parking', 'Garden', 'Balcony', 'Roof terrace', 'Elevator', 'Furnished', 'Security',
+      'Water tank', 'Generator', 'Solar power', 'Staff quarters', 'Store room', 'Laundry room',
+      'Gym', 'Swimming pool', 'Borehole',
+    ],
+  },
+  {
+    label: 'Shop and office',
+    items: ['Shop space', 'Office space', 'Road frontage'],
+  },
+  {
+    label: 'Land',
+    items: ['Title deed', 'Access road', 'Flat land'],
+  },
 ];
 
 // The map needs the browser, so it loads only in the browser.
@@ -30,6 +51,23 @@ export default function SellPage() {
   const [error, setError] = useState<string | null>(null);
   const [subCity, setSubCity] = useState('Bole');
   const [point, setPoint] = useState<{ lat: number; lng: number } | null>(null);
+  const [features, setFeatures] = useState<string[]>([]);
+  const [featuresOpen, setFeaturesOpen] = useState(false);
+  const featuresRef = useRef<HTMLDivElement>(null);
+
+  const toggleFeature = (name: string) => {
+    setFeatures((list) => (list.includes(name) ? list.filter((item) => item !== name) : [...list, name]));
+  };
+
+  // Close the feature dropdown when the user clicks somewhere else.
+  useEffect(() => {
+    if (!featuresOpen) return;
+    const onDown = (event: MouseEvent) => {
+      if (featuresRef.current && !featuresRef.current.contains(event.target as Node)) setFeaturesOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [featuresOpen]);
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -112,10 +150,78 @@ export default function SellPage() {
               <Input id="bathrooms" name="bathrooms" type="number" min={0} />
             </div>
           </div>
-          <div>
-            <Label htmlFor="features">Features</Label>
-            <Input id="features" name="features" placeholder="Parking, garden, security, water tank" />
-            <p className="text-xs text-gray-500 mt-1">Separate each feature with a comma.</p>
+          <div ref={featuresRef} className="relative">
+            <Label htmlFor="features-button">Features</Label>
+            <button
+              type="button"
+              id="features-button"
+              aria-expanded={featuresOpen}
+              aria-haspopup="listbox"
+              onClick={() => setFeaturesOpen((open) => !open)}
+              className="mt-1 flex w-full items-center justify-between rounded-md border p-2 text-left text-sm"
+            >
+              <span className={features.length ? 'text-gray-900' : 'text-gray-500'}>
+                {features.length === 0
+                  ? 'Choose the features'
+                  : features.length === 1
+                    ? features[0]
+                    : `${features.length} features chosen`}
+              </span>
+              <ChevronDown className={`h-4 w-4 shrink-0 text-gray-500 transition-transform ${featuresOpen ? 'rotate-180' : ''}`} />
+            </button>
+            {featuresOpen && (
+              <div
+                role="listbox"
+                aria-multiselectable="true"
+                aria-label="Features"
+                className="absolute z-30 mt-1 max-h-80 w-full space-y-3 overflow-y-auto rounded-md border bg-white p-3 shadow-lg"
+              >
+                {FEATURE_GROUPS.map((group) => (
+                  <div key={group.label}>
+                    <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500">{group.label}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {group.items.map((name) => {
+                        const on = features.includes(name);
+                        return (
+                          <button
+                            key={name}
+                            type="button"
+                            role="option"
+                            aria-selected={on}
+                            onClick={() => toggleFeature(name)}
+                            className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-sm ${
+                              on ? 'border-blue-600 bg-blue-50 text-blue-700' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+                            }`}
+                          >
+                            {on && <Check className="h-3.5 w-3.5" />}
+                            {name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <input type="hidden" name="features" value={features.join(',')} />
+            {features.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {features.map((name) => (
+                  <span key={name} className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-xs text-blue-700">
+                    {name}
+                    <button
+                      type="button"
+                      aria-label={`Remove ${name}`}
+                      onClick={() => toggleFeature(name)}
+                      className="!min-h-0 !min-w-0 rounded-full p-0.5 hover:bg-blue-100"
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <p className="text-xs text-gray-500 mt-1">Open the list and choose all the features that apply.</p>
           </div>
         </section>
 
