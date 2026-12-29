@@ -259,6 +259,34 @@ function migrate(db: DatabaseSync) {
   // Add the extra sample homes and pictures one time to a database that already ran.
   ensureSampleData(db);
   ensureSampleDataV3(db);
+  removeTestAccount(db);
+}
+
+/**
+ * Delete the test account that was made during a live sign-up test.
+ * Runs one time per database. If the account is not there, it does nothing.
+ */
+function removeTestAccount(db: DatabaseSync) {
+  const done = db.prepare("SELECT value FROM app_meta WHERE key = 'remove_test_account_1'").get() as Row | undefined;
+  if (done) return;
+
+  const user = db.prepare("SELECT id FROM users WHERE email = 'opqdnqmc@guerrillamailblock.com'").get() as Row | undefined;
+  if (user) {
+    const id = String(user.id);
+    db.prepare('DELETE FROM properties WHERE owner_id = ? OR agent_id = ?').run(id, id);
+    db.prepare('DELETE FROM messages WHERE sender_id = ?').run(id);
+    db.prepare('DELETE FROM forum_posts WHERE user_id = ?').run(id);
+    db.prepare('DELETE FROM forum_topics WHERE user_id = ?').run(id);
+    db.prepare('DELETE FROM saved_properties WHERE user_id = ?').run(id);
+    db.prepare('DELETE FROM saved_searches WHERE user_id = ?').run(id);
+    db.prepare('DELETE FROM notifications WHERE user_id = ?').run(id);
+    db.prepare('DELETE FROM agent_reviews WHERE user_id = ? OR agent_id = ?').run(id, id);
+    db.prepare('DELETE FROM property_views WHERE viewer_id = ?').run(id);
+    db.prepare('DELETE FROM subscriptions WHERE user_id = ?').run(id);
+    db.prepare('DELETE FROM users WHERE id = ?').run(id);
+  }
+
+  db.prepare("INSERT INTO app_meta (key, value) VALUES ('remove_test_account_1', datetime('now'))").run();
 }
 
 /**
