@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { cookies } from 'next/headers';
 import { getSessionUser } from '@/lib/auth';
 import { adminOverview, listLogs } from '@/lib/db';
+import { getDictionary, isLang } from '@/lib/i18n';
 import { logActivity } from '@/lib/activity';
 import { AdminActions } from '@/components/admin/admin-actions';
 import { AdminSection } from '@/components/admin/admin-section';
@@ -60,13 +62,16 @@ function LogList({ entries, empty, server }: { entries: any[]; empty: string; se
 
 export default async function AdminPage() {
   const user = await getSessionUser();
+  const cookieStore = await cookies();
+  const lang = isLang(cookieStore.get('lang')?.value) ? cookieStore.get('lang')!.value : 'en';
+  const t = getDictionary(lang as 'en' | 'am').admin;
   if (!user) redirect('/login');
   if (user.role !== 'admin') {
     return (
       <div className="max-w-3xl mx-auto px-4 py-16 text-center">
-        <h1 className="text-2xl font-bold">Admin only</h1>
-        <p className="text-gray-600 mt-2">This page manages listings, ads and platform accounts.</p>
-        <Link href="/" className="underline mt-4 inline-block">Back to home</Link>
+        <h1 className="text-2xl font-bold">{t.adminOnly}</h1>
+        <p className="text-gray-600 mt-2">{t.adminOnlySubtitle}</p>
+        <Link href="/" className="underline mt-4 inline-block">{t.backToHome}</Link>
       </div>
     );
   }
@@ -88,17 +93,17 @@ export default async function AdminPage() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div>
-        <h1 className="text-3xl font-bold">Platform admin</h1>
-        <p className="text-gray-600 mt-1">Review listings and ads, and follow revenue.</p>
+        <h1 className="text-3xl font-bold">{t.platformAdmin}</h1>
+        <p className="text-gray-600 mt-1">{t.platformSubtitle}</p>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         {[
-          ['Listings', data.counts.properties],
-          ['Users', data.counts.users],
-          ['Leads', data.counts.leads],
-          ['Forum topics', data.counts.topics],
-          ['Revenue', formatCurrency(data.revenue)],
+          [t.listings, data.counts.properties],
+          [t.users, data.counts.users],
+          [t.leads, data.counts.leads],
+          [t.forumTopics, data.counts.topics],
+          [t.revenue, formatCurrency(data.revenue)],
         ].map(([label, value]) => (
           <div key={String(label)} className="rounded-lg border p-4">
             <p className="text-sm text-gray-600">{label}</p>
@@ -108,12 +113,12 @@ export default async function AdminPage() {
       </div>
 
       <AdminSection
-        title="Real Estate (RS) accounts"
-        badge={`${pendingRs.length} waiting for approval`}
+        title={t.rsAccounts}
+        badge={`${pendingRs.length} ${t.waitingForApproval}`}
         defaultOpen
       >
         {rsAccounts.length === 0 ? (
-          <p className="text-gray-600 text-sm">No Real Estate (RS) account yet.</p>
+          <p className="text-gray-600 text-sm">{t.noRsAccountYet}</p>
         ) : (
           <div className="space-y-3">
             {rsAccounts.map((acc: any) => {
@@ -135,20 +140,20 @@ export default async function AdminPage() {
                     <p className="text-gray-600">{acc.full_name} · {acc.email} · {acc.phone || 'no phone'}</p>
                     {acc.bio && <p className="text-gray-700 max-w-2xl">{acc.bio}</p>}
                     <p className="text-gray-600">
-                      License {acc.license_number || 'not given'} · Certificate {acc.certificate_no || 'not given'} · issued by {acc.certificate_issuer || 'not given'}
+                      {t.license} {acc.license_number || t.notGiven} · {t.certificate} {acc.certificate_no || t.notGiven} · {t.issuedBy} {acc.certificate_issuer || t.notGiven}
                     </p>
                     <p className="text-gray-600 break-all">
-                      Website{' '}
+                      {t.website}{' '}
                       {acc.website ? (
                         <a href={acc.website} target="_blank" rel="noreferrer" className="font-medium underline">{acc.website}</a>
-                      ) : 'not given'}
+                      ) : t.notGiven}
                     </p>
                     <p className="text-gray-600">
-                      Total sites {acc.total_sites} · Sites with active ads {acc.active_sites} · Completed sales {acc.completed_sales} · Under development {acc.developing_sites}
+                      {t.totalSites} {acc.total_sites} · {t.activeSites} {acc.active_sites} · {t.completedSales} {acc.completed_sales} · {t.developingSites} {acc.developing_sites}
                     </p>
                     {acc.certificate_url && (
                       <a href={acc.certificate_url} target="_blank" rel="noreferrer" className="inline-block font-medium underline">
-                        Open certificate file
+                        {t.openCertificateFile}
                       </a>
                     )}
                   </div>
@@ -156,7 +161,7 @@ export default async function AdminPage() {
                     <div className="flex flex-wrap gap-2">
                       {status !== 'approved' && (
                         <>
-                          <AdminActions id={acc.id} action="approve_rs" label="Approve" variant="default" />
+                          <AdminActions id={acc.id} action="approve_rs" label={t.approve} variant="default" />
                           <RejectWithReason id={acc.id} action="reject_rs" entity="RS account" name={company} />
                         </>
                       )}
@@ -171,9 +176,9 @@ export default async function AdminPage() {
         )}
       </AdminSection>
 
-      <AdminSection title="Listings waiting for review" badge={data.pending.length} defaultOpen={data.pending.length > 0}>
+      <AdminSection title={t.listingsWaiting} badge={data.pending.length} defaultOpen={data.pending.length > 0}>
         {data.pending.length === 0 ? (
-          <p className="text-gray-600 text-sm">Nothing is waiting.</p>
+          <p className="text-gray-600 text-sm">{t.nothingWaiting}</p>
         ) : (
           <div className="space-y-3">
             {data.pending.map((property: any) => (
@@ -185,7 +190,7 @@ export default async function AdminPage() {
                   </p>
                 </div>
                 <div className="flex gap-2">
-                  <AdminActions id={property.id} action="approve_listing" label="Approve" variant="default" />
+                  <AdminActions id={property.id} action="approve_listing" label={t.approve} variant="default" />
                   <RejectWithReason id={property.id} action="reject_listing" entity="listing" name={property.title} />
                 </div>
               </div>
@@ -194,9 +199,9 @@ export default async function AdminPage() {
         )}
       </AdminSection>
 
-      <AdminSection title="Ad requests" badge={pendingAds.length} defaultOpen={pendingAds.length > 0}>
+      <AdminSection title={t.adRequests} badge={pendingAds.length} defaultOpen={pendingAds.length > 0}>
         {pendingAds.length === 0 ? (
-          <p className="text-gray-600 text-sm">No ad request is waiting.</p>
+          <p className="text-gray-600 text-sm">{t.noAdRequestWaiting}</p>
         ) : (
           <div className="space-y-3">
             {pendingAds.map((ad: any) => {
@@ -208,13 +213,13 @@ export default async function AdminPage() {
                     <p className="text-sm text-gray-600">{adTypeLabel(ad.ad_type)} · {ad.slot} · {formatCurrency(ad.price)} / month</p>
                     {ad.owner_role === 'rs' && (
                       <p className={`text-xs mt-1 font-medium ${needsPayment ? 'text-amber-700' : 'text-green-700'}`}>
-                        {needsPayment ? 'Not paid yet — the RS must pay before this ad can go live.' : 'Paid by the RS account.'}
+                        {needsPayment ? '{t.notPaidYet}' : '{t.paidByRs}'}
                       </p>
                     )}
                   </div>
                   <div className="flex gap-2">
-                    {!needsPayment && <AdminActions id={ad.id} action="approve_ad" label="Approve" variant="default" />}
-                    <AdminActions id={ad.id} action="reject_ad" label="Reject" variant="destructive" />
+                    {!needsPayment && <AdminActions id={ad.id} action="approve_ad" label={t.approve} variant="default" />}
+                    <AdminActions id={ad.id} action="reject_ad" label={t.reject} variant="destructive" />
                   </div>
                 </div>
               );
@@ -223,15 +228,15 @@ export default async function AdminPage() {
         )}
       </AdminSection>
 
-      <AdminSection title="Users" badge={data.users.length} defaultOpen={false}>
+      <AdminSection title={t.allUsers} badge={data.users.length} defaultOpen={false}>
         <div className="overflow-x-auto rounded-lg border">
           <table className="w-full text-sm">
             <thead className="bg-gray-50 text-left">
               <tr>
-                <th className="p-3">Name</th>
-                <th className="p-3">Email</th>
-                <th className="p-3">Role</th>
-                <th className="p-3">Joined</th>
+                <th className="p-3">{t.name}</th>
+                <th className="p-3">{t.email}</th>
+                <th className="p-3">{t.role}</th>
+                <th className="p-3">{t.joined}</th>
               </tr>
             </thead>
             <tbody>
@@ -239,7 +244,7 @@ export default async function AdminPage() {
                 <tr key={u.id} className="border-t">
                   <td className="p-3">{u.full_name}</td>
                   <td className="p-3">{u.email}</td>
-                  <td className="p-3 capitalize">{u.role === 'rs' ? `RS company (${u.rs_status || 'pending'})` : u.role}</td>
+                  <td className="p-3 capitalize">{u.role === 'rs' ? `${t.rsCompanyStatus} (${u.rs_status || 'pending'})` : u.role}</td>
                   <td className="p-3">{new Date(u.created_at).toLocaleDateString()}</td>
                 </tr>
               ))}
@@ -248,7 +253,7 @@ export default async function AdminPage() {
         </div>
       </AdminSection>
 
-      <AdminSection title="All ad campaigns" badge={data.ads.length} defaultOpen={false}>
+      <AdminSection title={t.allAdCampaigns} badge={data.ads.length} defaultOpen={false}>
         <div className="space-y-2">
           {data.ads.map((ad: any) => (
             <div key={ad.id} className="rounded-lg border p-3 flex items-center justify-between gap-3 text-sm">
@@ -261,17 +266,16 @@ export default async function AdminPage() {
 
       <section className="rounded-lg border bg-gray-50 p-4 space-y-3">
         <div>
-          <h2 className="text-xl font-bold">Server &amp; System logs</h2>
+          <h2 className="text-xl font-bold">{t.serverAndSystemLogs}</h2>
           <p className="text-sm text-gray-600">
-            Server logs show server events: start-up, payments, emails and errors. System logs show create, read,
-            update and delete activity on the platform, newest first.
+            {t.logsSubtitle}
           </p>
         </div>
-        <AdminSection title="Server logs" badge={`${serverLogs.length} latest`}>
-          <LogList entries={serverLogs} empty="No server event yet." server />
+        <AdminSection title={t.serverLogs} badge={`${serverLogs.length} latest`}>
+          <LogList entries={serverLogs} empty={t.noServerEvent} server />
         </AdminSection>
-        <AdminSection title="System logs" badge={`${systemLogs.length} latest`}>
-          <LogList entries={systemLogs} empty="No activity yet." />
+        <AdminSection title={t.systemLogs} badge={`${systemLogs.length} latest`}>
+          <LogList entries={systemLogs} empty={t.noActivity} />
         </AdminSection>
       </section>
     </div>

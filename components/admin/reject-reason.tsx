@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { useT } from '@/components/language-provider';
 import { Button } from '@/components/ui/button';
 
 /**
@@ -20,6 +21,7 @@ export function RejectWithReason({
   name: string;
 }) {
   const router = useRouter();
+  const t = useT().admin;
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -33,7 +35,7 @@ export function RejectWithReason({
 
   const send = async () => {
     if (reason.trim().length < 5) {
-      setError('Write a short reason (at least 5 characters).');
+      setError(t.rejectReasonMin);
       return;
     }
     setBusy(true);
@@ -46,7 +48,7 @@ export function RejectWithReason({
     const data = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) {
-      setError(data.error || 'Could not save the rejection.');
+      setError(data.error || t.couldNotSaveRejection);
       return;
     }
     setOpen(false);
@@ -56,7 +58,7 @@ export function RejectWithReason({
   return (
     <>
       <Button size="sm" variant="destructive" onClick={start}>
-        Reject
+        {t.reject}
       </Button>
       {open && (
         <div
@@ -66,13 +68,12 @@ export function RejectWithReason({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
         >
           <div className="w-full max-w-md space-y-4 rounded-lg bg-white p-5 text-left shadow-xl">
-            <h3 className="text-lg font-bold">Reject this {entity}?</h3>
+            <h3 className="text-lg font-bold">{t.rejectThis} {entity}?</h3>
             <p className="text-sm text-gray-700">
-              <strong>{name}</strong> will not go live. The owner gets your reason by email and in the dashboard
-              notice.
+              <strong>{name}</strong> {t.willNotGoLive}
             </p>
             <label className="block text-sm font-medium" htmlFor={`reject-reason-${id}`}>
-              Reason for rejection
+              {t.reasonForRejection}
             </label>
             <textarea
               id={`reject-reason-${id}`}
@@ -80,19 +81,17 @@ export function RejectWithReason({
               onChange={(event) => setReason(event.target.value)}
               rows={3}
               placeholder={
-                entity === 'RS account'
-                  ? 'For example: the license paper is not clear. Send a new photo.'
-                  : 'For example: the price looks wrong. Please check it and resubmit.'
+                entity === 'RS account' ? t.placeholderRs : t.placeholderListing
               }
               className="w-full rounded-md border p-2 text-sm"
             />
             {error && <p className="text-sm font-medium text-red-700">{error}</p>}
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="destructive" disabled={busy} onClick={send}>
-                {busy ? 'Saving...' : 'Reject and send reason'}
+                {busy ? t.saving : t.rejectAndSendReason}
               </Button>
               <Button size="sm" variant="outline" disabled={busy} onClick={() => setOpen(false)}>
-                Cancel
+                {t.cancel}
               </Button>
             </div>
           </div>

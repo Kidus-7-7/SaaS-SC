@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { useT } from '@/components/language-provider';
 import { Button } from '@/components/ui/button';
 
 /**
@@ -10,6 +11,7 @@ import { Button } from '@/components/ui/button';
  */
 export function RsDeleteAccount({ id, company, approved }: { id: string; company: string; approved: boolean }) {
   const router = useRouter();
+  const t = useT().admin;
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
   const [reason, setReason] = useState('');
@@ -25,7 +27,7 @@ export function RsDeleteAccount({ id, company, approved }: { id: string; company
 
   const next = () => {
     if (reason.trim().length < 5) {
-      setError('Enter a reason for the deletion (at least 5 characters).');
+      setError(t.deleteReasonMin);
       return;
     }
     setError('');
@@ -43,7 +45,7 @@ export function RsDeleteAccount({ id, company, approved }: { id: string; company
     const data = await res.json().catch(() => ({}));
     setBusy(false);
     if (!res.ok) {
-      setError(data.error || 'Could not delete this account.');
+      setError(data.error || t.couldNotDelete);
       return;
     }
     setOpen(false);
@@ -53,7 +55,7 @@ export function RsDeleteAccount({ id, company, approved }: { id: string; company
   return (
     <>
       <Button size="sm" variant="outline" onClick={start}>
-        Delete
+        {t.delete}
       </Button>
       {open && (
         <div
@@ -63,32 +65,31 @@ export function RsDeleteAccount({ id, company, approved }: { id: string; company
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
         >
           <div className="w-full max-w-md space-y-4 rounded-lg bg-white p-5 text-left shadow-xl">
-            <h3 className="text-lg font-bold">Delete {company}?</h3>
+            <h3 className="text-lg font-bold">{t.deleteTitle} {company}?</h3>
 
             {approved && step === 1 && (
               <>
                 <p className="text-sm text-gray-700">
-                  This company is approved and may have live listings and ads. Enter the reason for the deletion. The
-                  reason is saved in the System log.
+                  {t.approvedMayHaveLive}
                 </p>
                 <label className="block text-sm font-medium" htmlFor={`rs-delete-reason-${id}`}>
-                  Reason for deletion
+                  {t.reasonForDeletion}
                 </label>
                 <textarea
                   id={`rs-delete-reason-${id}`}
                   value={reason}
                   onChange={(event) => setReason(event.target.value)}
                   rows={3}
-                  placeholder="For example: the company asked to close its account."
+                  placeholder={t.placeholderDeletion}
                   className="w-full rounded-md border p-2 text-sm"
                 />
                 {error && <p className="text-sm font-medium text-red-700">{error}</p>}
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" onClick={next}>
-                    Continue
+                    {t.continue}
                   </Button>
                   <Button size="sm" variant="outline" onClick={() => setOpen(false)}>
-                    Cancel
+                    {t.cancel}
                   </Button>
                 </div>
               </>
@@ -97,8 +98,8 @@ export function RsDeleteAccount({ id, company, approved }: { id: string; company
             {((approved && step === 2) || !approved) && (
               <>
                 <p className="text-sm text-gray-700">
-                  <strong>Second confirmation.</strong> This permanently deletes {company}, its listings, ads and notices.
-                  This cannot be undone.
+                  <strong>{t.secondConfirmation}</strong> {t.permanentlyDeletes} {company}{t.listingsAdsNotices}
+                  {t.cannotBeUndone}
                 </p>
                 {approved && (
                   <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-800">
@@ -108,10 +109,10 @@ export function RsDeleteAccount({ id, company, approved }: { id: string; company
                 {error && <p className="text-sm font-medium text-red-700">{error}</p>}
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="destructive" disabled={busy} onClick={remove}>
-                    {busy ? 'Deleting...' : 'Yes, delete permanently'}
+                    {busy ? t.deleting : t.yesDeletePermanently}
                   </Button>
                   <Button size="sm" variant="outline" disabled={busy} onClick={() => (approved ? setStep(1) : setOpen(false))}>
-                    {approved ? 'Back' : 'Cancel'}
+                    {approved ? t.back : t.cancel}
                   </Button>
                 </div>
               </>
