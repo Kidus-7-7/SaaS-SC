@@ -42,6 +42,7 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
   ) as any[];
   const active = listings.filter((p) => p.status === 'available').length;
   const pending = listings.filter((p) => p.status === 'pending').length;
+  const approved = user.rs_status === 'approved';
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
@@ -52,10 +53,32 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
           <p className="text-gray-600 mt-1">{user.full_name} · {user.email}</p>
         </div>
         <div className="flex gap-2">
-          <Link href="/sell"><Button>Add a listing</Button></Link>
-          <Link href={`/agents/${user.id}`}><Button variant="outline">Public profile</Button></Link>
+          {approved && <Link href="/sell"><Button>Add a listing</Button></Link>}
+          {approved && <Link href={`/agents/${user.id}`}><Button variant="outline">Public profile</Button></Link>}
         </div>
       </div>
+
+      {!approved && (
+        <div
+          className={`rounded-md border p-4 text-sm ${
+            user.rs_status === 'rejected'
+              ? 'border-red-200 bg-red-50 text-red-900'
+              : 'border-amber-200 bg-amber-50 text-amber-900'
+          }`}
+          data-testid="rs-approval-banner"
+        >
+          <p className="font-semibold">
+            {user.rs_status === 'rejected'
+              ? 'Your RS account was not approved'
+              : 'Your RS account is waiting for admin approval'}
+          </p>
+          <p className="mt-1">
+            {user.rs_status === 'rejected'
+              ? 'An admin did not approve your Real Estate (RS) account. Contact support@addisbalebet.com if you have questions.'
+              : 'An admin will check your license papers and your company figures. After the approval you can add listings and book ads. You can fill in your company profile now.'}
+          </p>
+        </div>
+      )}
 
       {sp.submitted && (
         <div className="rounded-md border border-green-200 bg-green-50 p-4 text-sm text-green-900">
@@ -75,8 +98,14 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
             {listings.length === 0 ? (
               <div className="rounded-lg border p-10 text-center">
                 <p className="font-medium">You have no listing yet.</p>
-                <p className="text-gray-600 mt-1">Add your first property to reach buyers across Ethiopia.</p>
-                <Link href="/sell" className="inline-block mt-4"><Button>List a property</Button></Link>
+                {approved ? (
+                  <>
+                    <p className="text-gray-600 mt-1">Add your first property to reach buyers across Ethiopia.</p>
+                    <Link href="/sell" className="inline-block mt-4"><Button>List a property</Button></Link>
+                  </>
+                ) : (
+                  <p className="text-gray-600 mt-1">You can add listings after an admin approves your account.</p>
+                )}
               </div>
             ) : (
               <div className="space-y-3">
@@ -115,7 +144,11 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
           <section className="rounded-lg border p-6">
             <h2 className="text-2xl font-bold mb-1">Company profile</h2>
             <p className="text-sm text-gray-600 mb-5">
-              Buyers see this on your public profile page: <Link href={`/agents/${user.id}`} className="underline">{rs.agency || 'your company'}</Link>.
+              {approved ? (
+                <>Buyers see this on your public profile page: <Link href={`/agents/${user.id}`} className="underline">{rs.agency || 'your company'}</Link>.</>
+              ) : (
+                'Your public profile page opens after an admin approves your account.'
+              )}
             </p>
             <RsProfileForm
               initial={{
@@ -142,6 +175,10 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
           />
           <div className="rounded-lg border p-4 text-sm">
             <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Eligibility papers</h2>
+            <p className="mt-2 text-xs text-gray-600">
+              Status:{' '}
+              <span className="font-semibold capitalize">{user.rs_status || 'pending'}</span>
+            </p>
             <dl className="mt-3 space-y-1.5 text-gray-700">
               <div><dt className="inline text-gray-500">License: </dt><dd className="inline">{rs.license_number || 'Not given'}</dd></div>
               <div><dt className="inline text-gray-500">Certificate: </dt><dd className="inline">{rs.certificate_no || 'Not given'}</dd></div>

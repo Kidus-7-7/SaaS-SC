@@ -435,7 +435,8 @@ async function main() {
   await check('/api/admin opens for the admin', async () => {
     const res = await visit('/api/admin', { jar: jars.admin });
     expect(res.status === 200, `admin got ${res.status}`);
-    return '200 for admin';
+    expect(Array.isArray(res.json?.rsAccounts), 'the admin list of RS accounts is missing');
+    return '200 for admin, RS accounts list present';
   });
 
   // --- API rules -----------------------------------------------------------

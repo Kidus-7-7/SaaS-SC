@@ -51,7 +51,11 @@ export default async function AdvertisePage() {
       <div className="mt-10 grid grid-cols-1 lg:grid-cols-2 gap-8">
         <div>
           <h2 className="text-xl font-semibold mb-3">Book a slot</h2>
-          <AdRequestForm loggedIn={Boolean(user)} allowed={canPublishAds(user)} />
+          <AdRequestForm
+            loggedIn={Boolean(user)}
+            allowed={canPublishAds(user)}
+            rsPending={user?.role === 'rs' && user.rs_status !== 'approved'}
+          />
           <div className="mt-6 rounded-lg border p-5">
             <h3 className="font-semibold">Current sponsors</h3>
             <div className="mt-3 space-y-3">

@@ -8,6 +8,25 @@ export default async function SellPage() {
   const user = await getSessionUser();
   if (!user) redirect('/login');
 
+  if (user.role === 'rs' && user.rs_status !== 'approved') {
+    const rejected = user.rs_status === 'rejected';
+    return (
+      <div className="max-w-xl mx-auto px-4 py-16 text-center">
+        <h1 className="text-2xl font-bold">
+          {rejected ? 'Your RS account was not approved' : 'Your RS account is waiting for admin approval'}
+        </h1>
+        <p className="text-gray-600 mt-2">
+          {rejected
+            ? 'An admin did not approve your Real Estate (RS) account. Contact support@addisbalebet.com if you have questions.'
+            : 'An admin will check your license papers. After the approval you can add listings here and book ads.'}
+        </p>
+        <div className="mt-6">
+          <Link href="/dashboard/rs"><Button variant="outline">Back to the RS dashboard</Button></Link>
+        </div>
+      </div>
+    );
+  }
+
   if (!canPublishAds(user)) {
     return (
       <div className="max-w-xl mx-auto px-4 py-16 text-center">

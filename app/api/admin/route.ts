@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { setPropertyStatus, setAdStatus, getProperty, adminOverview, deleteProperty, findUserById } from '@/lib/db';
+import { setPropertyStatus, setAdStatus, getProperty, adminOverview, deleteProperty, findUserById, setRsStatus } from '@/lib/db';
 import { alertMatchingSearches } from '@/lib/alerts';
 import { notifyUser } from '@/lib/notify';
 
@@ -45,6 +45,24 @@ export async function POST(request: Request) {
 
   if (action === 'delete_listing') {
     deleteProperty(id);
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === 'approve_rs' || action === 'reject_rs') {
+    const target = findUserById(id);
+    if (!target || target.role !== 'rs') {
+      return NextResponse.json({ error: 'RS account not found.' }, { status: 404 });
+    }
+    const approved = action === 'approve_rs';
+    setRsStatus(id, approved ? 'approved' : 'rejected');
+    const company = target.agency || target.full_name;
+    void notifyUser(id, {
+      kind: 'rs_status',
+      subject: approved ? 'Your Real Estate (RS) account is approved' : 'Your Real Estate (RS) account was not approved',
+      text: approved
+        ? `An admin approved ${company}. You can now add listings and book ads on Addis Balebet.`
+        : `An admin did not approve ${company}. Contact support@addisbalebet.com if you have questions.`,
+    }).catch(() => {});
     return NextResponse.json({ ok: true });
   }
 

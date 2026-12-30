@@ -21,6 +21,8 @@ export default async function AdminPage() {
 
   const data = adminOverview();
   const pendingAds = data.ads.filter((ad: any) => ad.status === 'pending');
+  const rsAccounts: any[] = data.rsAccounts || [];
+  const pendingRs = rsAccounts.filter((acc) => (acc.rs_status || 'pending') === 'pending');
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
@@ -43,6 +45,54 @@ export default async function AdminPage() {
           </div>
         ))}
       </div>
+
+      <section>
+        <h2 className="text-xl font-bold mb-3">Real Estate (RS) accounts ({pendingRs.length} waiting for approval)</h2>
+        {rsAccounts.length === 0 ? (
+          <p className="text-gray-600 text-sm">No Real Estate (RS) account yet.</p>
+        ) : (
+          <div className="space-y-3">
+            {rsAccounts.map((acc: any) => {
+              const status = acc.rs_status || 'pending';
+              const badge =
+                status === 'approved'
+                  ? 'border-green-200 bg-green-50 text-green-700'
+                  : status === 'rejected'
+                    ? 'border-red-200 bg-red-50 text-red-700'
+                    : 'border-amber-200 bg-amber-50 text-amber-700';
+              return (
+                <div key={acc.id} className="rounded-lg border p-4 flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                  <div className="text-sm space-y-1 min-w-0">
+                    <p className="font-medium text-base">
+                      {acc.agency || acc.full_name}{' '}
+                      <span className={`rounded-full border px-2 py-0.5 text-xs font-medium capitalize ${badge}`}>{status}</span>
+                    </p>
+                    <p className="text-gray-600">{acc.full_name} · {acc.email} · {acc.phone || 'no phone'}</p>
+                    {acc.bio && <p className="text-gray-700 max-w-2xl">{acc.bio}</p>}
+                    <p className="text-gray-600">
+                      License {acc.license_number || 'not given'} · Certificate {acc.certificate_no || 'not given'} · issued by {acc.certificate_issuer || 'not given'}
+                    </p>
+                    <p className="text-gray-600">
+                      Total sites {acc.total_sites} · Sites with active ads {acc.active_sites} · Completed sales {acc.completed_sales} · Under development {acc.developing_sites}
+                    </p>
+                    {acc.certificate_url && (
+                      <a href={acc.certificate_url} target="_blank" rel="noreferrer" className="inline-block font-medium underline">
+                        Open certificate file
+                      </a>
+                    )}
+                  </div>
+                  {status !== 'approved' && (
+                    <div className="flex gap-2 shrink-0">
+                      <AdminActions id={acc.id} action="approve_rs" label="Approve" variant="default" />
+                      <AdminActions id={acc.id} action="reject_rs" label="Reject" variant="destructive" />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       <section>
         <h2 className="text-xl font-bold mb-3">Listings waiting for review ({data.pending.length})</h2>
@@ -107,7 +157,7 @@ export default async function AdminPage() {
                 <tr key={u.id} className="border-t">
                   <td className="p-3">{u.full_name}</td>
                   <td className="p-3">{u.email}</td>
-                  <td className="p-3 capitalize">{u.role}</td>
+                  <td className="p-3 capitalize">{u.role === 'rs' ? `RS company (${u.rs_status || 'pending'})` : u.role}</td>
                   <td className="p-3">{new Date(u.created_at).toLocaleDateString()}</td>
                 </tr>
               ))}

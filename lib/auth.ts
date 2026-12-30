@@ -138,6 +138,8 @@ export type SessionUser = {
   phone?: string | null;
   agency?: string | null;
   avatar_url?: string | null;
+  /** Real Estate (RS) accounts: pending, approved or rejected by an admin. */
+  rs_status?: string | null;
 };
 
 /**
@@ -155,9 +157,13 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   return user as SessionUser;
 });
 
-/** Only a Real Estate (RS) account or an admin may publish an ad or a listing. */
-export function canPublishAds(user: { role?: string } | null | undefined) {
-  return user?.role === 'rs' || user?.role === 'admin';
+/**
+ * Only an approved Real Estate (RS) account or an admin may publish an ad,
+ * a listing, or book an ad.
+ */
+export function canPublishAds(user: { role?: string; rs_status?: string | null } | null | undefined) {
+  if (user?.role === 'admin') return true;
+  return user?.role === 'rs' && user.rs_status === 'approved';
 }
 
 export function assertLogin(email: string, password: string) {

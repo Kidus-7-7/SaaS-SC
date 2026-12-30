@@ -11,7 +11,7 @@ export function AdminActions({
   variant = 'outline',
 }: {
   id: string;
-  action: 'approve_listing' | 'reject_listing' | 'delete_listing' | 'approve_ad' | 'reject_ad';
+  action: 'approve_listing' | 'reject_listing' | 'delete_listing' | 'approve_ad' | 'reject_ad' | 'approve_rs' | 'reject_rs';
   label: string;
   variant?: 'default' | 'outline' | 'destructive';
 }) {

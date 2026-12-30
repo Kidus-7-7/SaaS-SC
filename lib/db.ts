@@ -270,6 +270,9 @@ function migrate(db: DatabaseSync) {
   for (const col of ['total_sites', 'active_sites', 'completed_sales', 'developing_sites']) {
     if (!userCols.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 0`);
   }
+  // An RS account waits for an admin before it can post ads or book ads.
+  if (!userCols.includes('rs_status')) db.exec("ALTER TABLE users ADD COLUMN rs_status TEXT");
+  db.exec("UPDATE users SET rs_status = 'pending' WHERE role = 'rs' AND rs_status IS NULL");
 
   const existing = db.prepare('SELECT COUNT(*) AS n FROM users').get() as Row;
   if (Number(existing.n) === 0) seed(db);
@@ -770,7 +773,8 @@ export function listAgents() {
            (SELECT COUNT(*) FROM properties p WHERE p.agent_id = u.id AND p.status = 'available') AS listings,
            (SELECT AVG(r.rating) FROM agent_reviews r WHERE r.agent_id = u.id) AS rating,
            (SELECT COUNT(*) FROM agent_reviews r WHERE r.agent_id = u.id) AS review_count
-    FROM users u WHERE u.role IN ('agent', 'rs') ORDER BY (u.role = 'rs') DESC, listings DESC`).all() as Row[];
+    FROM users u WHERE u.role = 'agent' OR (u.role = 'rs' AND u.rs_status = 'approved')
+    ORDER BY (u.role = 'rs') DESC, listings DESC`).all() as Row[];
   return rows.map((row) => ({
     ...row,
     rating: row.rating === null ? null : Math.round(Number(row.rating) * 10) / 10,
@@ -786,7 +790,7 @@ export function getAgent(id: string): Record<string, any> | null {
       (SELECT COUNT(*) FROM properties p WHERE p.agent_id = u.id AND p.status = 'available') AS listings,
       (SELECT AVG(r.rating) FROM agent_reviews r WHERE r.agent_id = u.id) AS rating,
       (SELECT COUNT(*) FROM agent_reviews r WHERE r.agent_id = u.id) AS review_count
-    FROM users u WHERE u.id = ? AND u.role IN ('agent', 'rs')`).get(id) as Row | undefined;
+    FROM users u WHERE u.id = ? AND (u.role = 'agent' OR (u.role = 'rs' AND u.rs_status = 'approved'))`).get(id) as Row | undefined;
   if (!row) return null;
   return {
     ...row,
@@ -1073,7 +1077,12 @@ export function adminOverview() {
     SELECT p.*, u.full_name AS owner_name, u.email AS owner_email
     FROM properties p LEFT JOIN users u ON u.id = p.owner_id
     WHERE p.status = 'pending' ORDER BY p.created_at DESC`).all() as Row[];
-  const users = db.prepare('SELECT id, email, full_name, role, created_at FROM users ORDER BY created_at DESC').all() as Row[];
+  const users = db.prepare('SELECT id, email, full_name, role, rs_status, created_at FROM users ORDER BY created_at DESC').all() as Row[];
+  const rsAccounts = db.prepare(`
+    SELECT id, email, full_name, phone, agency, bio, license_number, certificate_no, certificate_issuer,
+           certificate_url, total_sites, active_sites, completed_sales, developing_sites, rs_status, created_at
+    FROM users WHERE role = 'rs'
+    ORDER BY (rs_status = 'pending') DESC, created_at DESC`).all() as Row[];
   const revenue = db.prepare("SELECT COALESCE(SUM(amount),0) AS total FROM payments WHERE status = 'completed'").get() as Row;
   const counts = db.prepare(`SELECT
       (SELECT COUNT(*) FROM properties) AS properties,
@@ -1086,6 +1095,7 @@ export function adminOverview() {
     revenue: Number(revenue.total),
     counts,
     ads: listAllAds(),
+    rsAccounts,
   };
 }
 
@@ -1205,19 +1215,26 @@ export function createUser(input: {
 }) {
   const db = getDb();
   const id = randomUUID();
+  const role = input.role ?? 'user';
   db.prepare(`INSERT INTO users
     (id, email, full_name, phone, password_hash, role, email_verified, phone_verified,
      agency, license_number, bio, certificate_no, certificate_issuer, certificate_url,
-     total_sites, active_sites, completed_sales, developing_sites)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+     total_sites, active_sites, completed_sales, developing_sites, rs_status)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(
       id, input.email.toLowerCase(), input.full_name, input.phone ?? null, hashPassword(input.password),
-      input.role ?? 'user', input.email_verified === false ? 0 : 1, input.phone_verified === false ? 0 : 1,
+      role, input.email_verified === false ? 0 : 1, input.phone_verified === false ? 0 : 1,
       input.agency ?? null, input.license_number ?? null, input.bio ?? null,
       input.certificate_no ?? null, input.certificate_issuer ?? null, input.certificate_url ?? null,
       input.total_sites ?? 0, input.active_sites ?? 0, input.completed_sales ?? 0, input.developing_sites ?? 0,
+      role === 'rs' ? 'pending' : null,
     );
   return findUserById(id);
+}
+
+/** An admin approves or rejects a Real Estate (RS) account. */
+export function setRsStatus(userId: string, status: 'pending' | 'approved' | 'rejected') {
+  getDb().prepare('UPDATE users SET rs_status = ? WHERE id = ?').run(status, userId);
 }
 
 export function updateUserPhone(userId: string, phone: string) {
