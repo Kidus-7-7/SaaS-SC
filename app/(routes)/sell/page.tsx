@@ -1,27 +1,32 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { cookies } from 'next/headers';
 import { getSessionUser, canPublishAds } from '@/lib/auth';
+import { getDictionary, isLang } from '@/lib/i18n';
 import { Button } from '@/components/ui/button';
 import { SellForm } from '@/components/sell/sell-form';
 
 export default async function SellPage() {
   const user = await getSessionUser();
   if (!user) redirect('/login');
+  const cookieStore = await cookies();
+  const lang = isLang(cookieStore.get('lang')?.value) ? cookieStore.get('lang')!.value : 'en';
+  const t = getDictionary(lang as 'en' | 'am').sell;
 
   if (user.role === 'rs' && user.rs_status !== 'approved') {
     const rejected = user.rs_status === 'rejected';
     return (
       <div className="max-w-xl mx-auto px-4 py-16 text-center">
         <h1 className="text-2xl font-bold">
-          {rejected ? 'Your RS account was not approved' : 'Your RS account is waiting for admin approval'}
+          {rejected ? t.rsNotApproved : t.rsPending}
         </h1>
         <p className="text-gray-600 mt-2">
           {rejected
-            ? 'An admin did not approve your Real Estate (RS) account. Contact support@addisbalebet.com if you have questions.'
-            : 'An admin will check your license papers. After the approval you can add listings here and book ads.'}
+            ? t.rsRejectedMsg
+            : t.rsPendingMsg}
         </p>
         <div className="mt-6">
-          <Link href="/dashboard/rs"><Button variant="outline">Back to the RS dashboard</Button></Link>
+          <Link href="/dashboard/rs"><Button variant="outline">{t.backToRsDashboard}</Button></Link>
         </div>
       </div>
     );
@@ -30,18 +35,16 @@ export default async function SellPage() {
   if (!canPublishAds(user)) {
     return (
       <div className="max-w-xl mx-auto px-4 py-16 text-center">
-        <h1 className="text-2xl font-bold">Real Estate (RS) accounts only</h1>
+        <h1 className="text-2xl font-bold">{t.rsOnly}</h1>
         <p className="text-gray-600 mt-2">
-          Only Real Estate (RS) company accounts and admins can publish ads and listings. Agent accounts cannot
-          publish ads.
+          {t.rsOnlyMsg}
         </p>
         <p className="text-gray-600 mt-2">
-          Your account is a {user.role === 'agent' ? 'real estate agent' : 'buyer, renter or owner'} account.
-          Make a new Real Estate company account with your license papers to publish ads.
+          {t.yourAccountIs} {user.role === 'agent' ? t.accountAgent : t.accountBuyer}. {t.makeNewRs}
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
-          <Link href="/signup"><Button>Sign up as a Real Estate company</Button></Link>
-          <Link href="/dashboard"><Button variant="outline">Back to dashboard</Button></Link>
+          <Link href="/signup"><Button>{t.signUpAsRs}</Button></Link>
+          <Link href="/dashboard"><Button variant="outline">{t.backToDashboard}</Button></Link>
         </div>
       </div>
     );

@@ -8,7 +8,9 @@ import {
 import { areaStats, getProperty, listProperties } from '@/lib/db';
 import { areaFor } from '@/lib/utils/areas';
 import { isRemoteImage } from '@/lib/utils/images';
+import { cookies } from 'next/headers';
 import { getSessionUser } from '@/lib/auth';
+import { getDictionary, isLang } from '@/lib/i18n';
 import { formatCurrency } from '@/lib/utils/format';
 import { ContactForm } from '@/components/property/contact-form';
 import { AdSlot } from '@/components/ad-slot';
@@ -23,6 +25,9 @@ import { coordsFor } from '@/lib/utils/geo';
 export default async function PropertyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await getSessionUser();
+  const cookieStore = await cookies();
+  const lang = isLang(cookieStore.get('lang')?.value) ? cookieStore.get('lang')!.value : 'en';
+  const t = getDictionary(lang as 'en' | 'am').detail;
   const property = getProperty(id, { track: true, viewerId: user?.id ?? null });
   if (!property) notFound();
   // A listing waiting for review, or not approved, stays hidden from buyers.
@@ -55,14 +60,14 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <Link href={`/properties/list/${property.listing_type === 'rent' ? 'rent' : 'buy'}`} className="text-sm text-gray-600 hover:underline">
-        ← Back to listings
+        ← {t.backToListings}
       </Link>
 
       {hiddenStatus && (
         <div className={`mt-4 rounded-md border p-4 text-sm ${property.status === 'rejected' ? 'border-red-200 bg-red-50 text-red-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
           {property.status === 'pending'
-            ? 'This listing is waiting for admin review. Only you and the admin can see this page. It appears to buyers after an admin approves it.'
-            : 'An admin did not approve this listing. Only you and the admin can see this page. Edit the details, then resubmit it for review from your dashboard.'}
+            ? t.pendingMsg
+            : t.rejectedMsg}
         </div>
       )}
 
@@ -78,7 +83,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
         </div>
         <div className="text-right">
           <p className="text-3xl font-bold">{formatCurrency(property.price)}</p>
-          <p className="text-sm text-gray-600">{property.listing_type === 'rent' ? 'per month' : 'sale price'} · {property.views} views</p>
+          <p className="text-sm text-gray-600">{property.listing_type === 'rent' ? t.perMonth : t.salePrice} · {property.views} {t.views}</p>
         </div>
       </div>
 
@@ -87,18 +92,18 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
           <PropertyGallery title={property.title} images={property.images ?? []} />
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 rounded-lg border p-4">
-            <div className="flex items-center gap-2"><Bed className="h-5 w-5" /><span>{property.bedrooms} bedrooms</span></div>
-            <div className="flex items-center gap-2"><Bath className="h-5 w-5" /><span>{property.bathrooms} baths</span></div>
+            <div className="flex items-center gap-2"><Bed className="h-5 w-5" /><span>{property.bedrooms} {t.bedrooms}</span></div>
+            <div className="flex items-center gap-2"><Bath className="h-5 w-5" /><span>{property.bathrooms} {t.baths}</span></div>
             <div className="flex items-center gap-2"><Square className="h-5 w-5" /><span>{property.area_sqm} m²</span></div>
             <div className="flex items-center gap-2 capitalize"><ShieldCheck className="h-5 w-5" /><span>{property.property_type}</span></div>
           </div>
 
           <section className="rounded-lg border p-6">
-            <h2 className="text-xl font-semibold mb-3">About this property</h2>
+            <h2 className="text-xl font-semibold mb-3">{t.aboutThisProperty}</h2>
             <p className="text-gray-700 whitespace-pre-line">{property.description}</p>
             {property.features?.length > 0 && (
               <>
-                <h3 className="font-semibold mt-5 mb-2">Features</h3>
+                <h3 className="font-semibold mt-5 mb-2">{t.features}</h3>
                 <div className="flex flex-wrap gap-2">
                   {property.features.map((feature: string) => (
                     <span key={feature} className="rounded-full bg-gray-100 px-3 py-1 text-sm">{feature}</span>
@@ -109,9 +114,9 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
           </section>
 
           <section className="rounded-lg border p-6" data-testid="listing-map">
-            <h2 className="text-xl font-semibold mb-1">Where this home is</h2>
+            <h2 className="text-xl font-semibold mb-1">{t.whereThisHomeIs}</h2>
             <p className="text-xs text-gray-500">
-              {property.address || property.sub_city}. The map shows the point the owner gave for this home.
+              {property.address || property.sub_city}. {t.mapNote}
             </p>
             <div className="mt-3 h-[260px] overflow-hidden rounded-md border">
               <PropertyMap
@@ -141,72 +146,72 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
           </section>
 
           <section className="rounded-lg border p-6" data-testid="area-guide">
-            <h2 className="text-xl font-semibold mb-1">Living in {area.name}</h2>
-            <p className="text-xs text-gray-500">Area guide: general facts about the area, not an official report.</p>
+            <h2 className="text-xl font-semibold mb-1">{`${t.livingIn} ${area.name}`}</h2>
+            <p className="text-xs text-gray-500">{t.areaGuideNote}</p>
             <p className="text-gray-700 mt-3">{area.summary}</p>
 
             <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <h3 className="flex items-center gap-2 font-medium"><Bus className="h-4 w-4" /> Getting around</h3>
+                <h3 className="flex items-center gap-2 font-medium"><Bus className="h-4 w-4" /> {t.gettingAround}</h3>
                 <ul className="mt-1 text-sm text-gray-700 list-disc pl-5 space-y-1">
                   {area.gettingAround.map((item) => <li key={item}>{item}</li>)}
                 </ul>
               </div>
               <div>
-                <h3 className="flex items-center gap-2 font-medium"><GraduationCap className="h-4 w-4" /> Schools</h3>
+                <h3 className="flex items-center gap-2 font-medium"><GraduationCap className="h-4 w-4" /> {t.schools}</h3>
                 <ul className="mt-1 text-sm text-gray-700 list-disc pl-5 space-y-1">
                   {area.schools.map((item) => <li key={item}>{item}</li>)}
                 </ul>
               </div>
               <div>
-                <h3 className="flex items-center gap-2 font-medium"><Stethoscope className="h-4 w-4" /> Health</h3>
+                <h3 className="flex items-center gap-2 font-medium"><Stethoscope className="h-4 w-4" /> {t.health}</h3>
                 <ul className="mt-1 text-sm text-gray-700 list-disc pl-5 space-y-1">
                   {area.health.map((item) => <li key={item}>{item}</li>)}
                 </ul>
               </div>
               <div>
-                <h3 className="flex items-center gap-2 font-medium"><ShoppingBasket className="h-4 w-4" /> Everyday life</h3>
+                <h3 className="flex items-center gap-2 font-medium"><ShoppingBasket className="h-4 w-4" /> {t.everydayLife}</h3>
                 <ul className="mt-1 text-sm text-gray-700 list-disc pl-5 space-y-1">
                   {area.everyday.map((item) => <li key={item}>{item}</li>)}
                 </ul>
               </div>
             </div>
 
-            <p className="mt-4 text-sm text-gray-700"><span className="font-medium">Good for:</span> {area.bestFor}</p>
+            <p className="mt-4 text-sm text-gray-700"><span className="font-medium">{t.goodFor}</span> {area.bestFor}</p>
 
             <div className="mt-5 rounded-md bg-gray-50 p-4">
-              <h3 className="flex items-center gap-2 font-medium"><TrendingUp className="h-4 w-4" /> Numbers from our listings</h3>
+              <h3 className="flex items-center gap-2 font-medium"><TrendingUp className="h-4 w-4" /> {t.numbersFromListings}</h3>
               <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-                <div><p className="text-lg font-semibold">{stats.forSale}</p><p className="text-gray-600">for sale</p></div>
-                <div><p className="text-lg font-semibold">{stats.forRent}</p><p className="text-gray-600">for rent</p></div>
+                <div><p className="text-lg font-semibold">{stats.forSale}</p><p className="text-gray-600">{t.forSale}</p></div>
+                <div><p className="text-lg font-semibold">{stats.forRent}</p><p className="text-gray-600">{t.forRent}</p></div>
                 <div>
                   <p className="text-lg font-semibold">{stats.perSqm ? formatCurrency(stats.perSqm) : '—'}</p>
-                  <p className="text-gray-600">average per m²</p>
+                  <p className="text-gray-600">{t.averagePerM2}</p>
                 </div>
                 <div>
                   <p className="text-lg font-semibold">{stats.avgRent ? formatCurrency(stats.avgRent) : '—'}</p>
-                  <p className="text-gray-600">average rent</p>
+                  <p className="text-gray-600">{t.averageRent}</p>
                 </div>
               </div>
               {stats.minPrice !== null && stats.maxPrice !== null && (
                 <p className="mt-2 text-sm text-gray-700">
-                  Asking prices run from {formatCurrency(stats.minPrice)} to {formatCurrency(stats.maxPrice)}.
+                  {t.askingPricesRun} {formatCurrency(stats.minPrice)} {t.to} {formatCurrency(stats.maxPrice)}.
                 </p>
               )}
               <p className="mt-1 text-xs text-gray-500">
-                {`These numbers come from ${stats.total} ${stats.total === 1 ? 'listing' : 'listings'} on Addis Balebet, not from a survey.`}
+                {`${t.numbersComeFrom} ${stats.total} ${stats.total === 1 ? t.listingSingular : t.listingPlural} ${t.listingsOn}`}
               </p>
             </div>
 
             <p className="mt-4 flex items-center gap-2 text-sm text-gray-700">
-              <Plane className="h-4 w-4" /> {`About ${area.airportKm} km from Bole International Airport by road.`}
+              <Plane className="h-4 w-4" /> {t.kmFromAirport.replace('{n}', String(area.airportKm))}
             </p>
 
             <div className="mt-4 flex flex-wrap gap-4">
-              <Link href={areaListHref} className="text-sm font-medium underline">See all homes in {area.name}</Link>
+              <Link href={areaListHref} className="text-sm font-medium underline">{t.seeAllHomesIn} {area.name}</Link>
               {knownArea && (
                 <Link href={`/properties/map?sub_city=${encodeURIComponent(area.name)}`} className="text-sm font-medium underline">
-                  Show {area.name} on the map
+                  {t.showOnMap} {area.name} {t.onTheMap}
                 </Link>
               )}
             </div>
@@ -215,10 +220,10 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
           {Array.isArray(property.tour_rooms) && property.tour_rooms.length > 0 && (
             <section className="rounded-lg border p-6">
               <h2 className="text-xl font-semibold mb-1 flex items-center gap-2">
-                <Rotate3d className="h-5 w-5" /> 3D walkthrough
+                <Rotate3d className="h-5 w-5" /> {t.walkthrough3d}
               </h2>
               <p className="mb-3 text-sm text-gray-600">
-                Photos taken with the seller&apos;s phone. Drag the picture to look around, then pick a room below.
+                {t.walkthroughNote}
               </p>
               <Tour360 rooms={property.tour_rooms} title={property.title} />
             </section>
@@ -227,7 +232,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
           {property.tour_url && (
             <section className="rounded-lg border p-6">
               <h2 className="text-xl font-semibold mb-3 flex items-center gap-2">
-                <PlayCircle className="h-5 w-5" /> Video tour
+                <PlayCircle className="h-5 w-5" /> {t.videoTour}
               </h2>
               <TourVideo url={property.tour_url} title={property.title} />
             </section>
@@ -235,11 +240,11 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
 
           {estimate && (
             <section className="rounded-lg border p-6 bg-blue-50 border-blue-200">
-              <h2 className="text-lg font-semibold">Balebet Estimate</h2>
+              <h2 className="text-lg font-semibold">{t.balebetEstimate}</h2>
               <p className="text-3xl font-bold mt-1">{formatCurrency(estimate)}</p>
               <p className="text-sm text-gray-700 mt-2">
-                This is an indicative value built from {comparables.length} similar {property.property_type} listings in {property.sub_city}.
-                Use it as a starting point, not as a formal valuation.
+                {t.estimateNote} {comparables.length} {t.similarListings} {property.property_type} {t.listingsIn} {property.sub_city}.
+                {t.useAsStartingPoint}
               </p>
             </section>
           )}
@@ -247,7 +252,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
 
         <aside className="space-y-6">
           <div className="rounded-lg border p-5">
-            <h2 className="font-semibold mb-1">{property.agent_role === 'rs' ? 'Real Estate company' : 'Listing agent'}</h2>
+            <h2 className="font-semibold mb-1">{property.agent_role === 'rs' ? t.realEstateCompany : t.listingAgent}</h2>
             {property.agent_name ? (
               <div className="flex items-center gap-3 mt-3">
                 {(() => {
@@ -283,7 +288,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
                 </div>
               </div>
             ) : (
-              <p className="text-sm text-gray-600 mt-2">This listing is posted by the owner.</p>
+              <p className="text-sm text-gray-600 mt-2">{t.postedByOwner}</p>
             )}
 
             <div className="mt-5 space-y-3">
@@ -296,7 +301,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
               />
               <SaveButton propertyId={property.id} loggedIn={Boolean(user)} />
               <Link href="/pricing" className="flex items-center justify-center gap-2 text-xs text-gray-500 hover:underline">
-                <CalendarDays className="h-3 w-3" /> Agents: see how this listing performs
+                <CalendarDays className="h-3 w-3" /> {t.agentsSeePerformance}
               </Link>
             </div>
           </div>
@@ -306,7 +311,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
 
       {similar.length > 0 && (
         <section className="mt-14">
-          <h2 className="text-2xl font-bold mb-4">More in {property.sub_city}</h2>
+          <h2 className="text-2xl font-bold mb-4">{t.moreIn} {property.sub_city}</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {similar.map((item: any) => <PropertyCard key={item.id} property={item} />)}
           </div>

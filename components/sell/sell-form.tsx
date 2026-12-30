@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { Check, ChevronDown } from 'lucide-react';
 import { SUB_CITY_CENTERS } from '@/lib/utils/geo';
+import { useT } from '@/components/language-provider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -47,6 +48,7 @@ const PinPicker = dynamic(() => import('@/components/property/pin-picker'), {
 });
 
 export function SellForm() {
+  const t = useT().sell;
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -101,20 +103,20 @@ export function SellForm() {
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-10">
-      <h1 className="text-3xl font-bold">List your property</h1>
+      <h1 className="text-3xl font-bold">{t.listYourProperty}</h1>
       <p className="text-gray-600 mt-1">
         Add clear photos, a fair price and a good description. Our team reviews every listing before it goes live.
       </p>
 
       <form onSubmit={submit} className="mt-8 space-y-8">
         <section className="space-y-4">
-          <h2 className="text-xl font-semibold">What are you listing?</h2>
+          <h2 className="text-xl font-semibold">{t.whatAreYouListing}</h2>
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
               <Label htmlFor="listing_type">I want to</Label>
               <select id="listing_type" name="listing_type" required defaultValue="sale" className="mt-1 rounded-md border p-2 w-full">
-                <option value="sale">Sell the property</option>
-                <option value="rent">Rent the property</option>
+                <option value="sale">{t.sellProperty}</option>
+                <option value="rent">{t.rentProperty}</option>
               </select>
             </div>
             <div>
@@ -131,18 +133,18 @@ export function SellForm() {
         </section>
 
         <section className="space-y-4">
-          <h2 className="text-xl font-semibold">Details</h2>
+          <h2 className="text-xl font-semibold">{t.details}</h2>
           <div>
-            <Label htmlFor="title">Title</Label>
-            <Input id="title" name="title" placeholder="Modern 3 bedroom apartment in Bole" required />
+            <Label htmlFor="title">{t.title}</Label>
+            <Input id="title" name="title" placeholder={t.titlePlaceholder} required />
           </div>
           <div>
-            <Label htmlFor="description">Description</Label>
-            <Textarea id="description" name="description" required placeholder="Describe the rooms, finish, water and power supply, nearby landmarks." />
+            <Label htmlFor="description">{t.description}</Label>
+            <Textarea id="description" name="description" required placeholder={t.descriptionPlaceholder} />
           </div>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
-              <Label htmlFor="price">Price (ETB)</Label>
+              <Label htmlFor="price">{t.price}</Label>
               <Input
                 id="price"
                 type="text"
@@ -158,24 +160,24 @@ export function SellForm() {
               />
               <input type="hidden" name="price" value={price.replace(/,/g, '')} />
               <p className="mt-1 text-xs text-gray-500">
-                {price ? `ETB ${price}` : 'Type the numbers only. The commas appear for you.'}
+                {price ? `${t.priceShown} ${price}` : t.priceHintNumbers}
               </p>
             </div>
             <div>
-              <Label htmlFor="area_sqm">Area (m²)</Label>
+              <Label htmlFor="area_sqm">{t.area}</Label>
               <Input id="area_sqm" name="area_sqm" type="number" min={0} />
             </div>
             <div>
-              <Label htmlFor="bedrooms">Bedrooms</Label>
+              <Label htmlFor="bedrooms">{t.bedrooms}</Label>
               <Input id="bedrooms" name="bedrooms" type="number" min={0} />
             </div>
             <div>
-              <Label htmlFor="bathrooms">Bathrooms</Label>
+              <Label htmlFor="bathrooms">{t.bathrooms}</Label>
               <Input id="bathrooms" name="bathrooms" type="number" min={0} />
             </div>
           </div>
           <div ref={featuresRef} className="relative">
-            <Label htmlFor="features-button">Features</Label>
+            <Label htmlFor="features-button">{t.chooseFeatures}</Label>
             <button
               type="button"
               id="features-button"
@@ -186,10 +188,10 @@ export function SellForm() {
             >
               <span className={features.length ? 'text-gray-900' : 'text-gray-500'}>
                 {features.length === 0
-                  ? 'Choose the features'
+                  ? t.chooseFeatures
                   : features.length === 1
                     ? features[0]
-                    : `${features.length} features chosen`}
+                    : `${features.length} ${t.featuresChosen}`}
               </span>
               <ChevronDown className={`h-4 w-4 shrink-0 text-gray-500 transition-transform ${featuresOpen ? 'rotate-180' : ''}`} />
             </button>
@@ -245,19 +247,19 @@ export function SellForm() {
                 ))}
               </div>
             )}
-            <p className="text-xs text-gray-500 mt-1">Open the list and choose all the features that apply.</p>
+            <p className="text-xs text-gray-500 mt-1">{t.openListChoose}</p>
           </div>
         </section>
 
         <section className="space-y-4">
-          <h2 className="text-xl font-semibold">Location</h2>
+          <h2 className="text-xl font-semibold">{t.location}</h2>
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
-              <Label htmlFor="address">Address or landmark</Label>
-              <Input id="address" name="address" placeholder="Near Friendship Hotel" />
+              <Label htmlFor="address">{t.addressOrLandmark}</Label>
+              <Input id="address" name="address" placeholder={t.addressPlaceholder} />
             </div>
             <div>
-              <Label htmlFor="sub_city">Sub city</Label>
+              <Label htmlFor="sub_city">{t.subCity}</Label>
               <select
                 id="sub_city"
                 name="sub_city"
@@ -273,14 +275,13 @@ export function SellForm() {
             </div>
           </div>
           <div>
-            <Label htmlFor="city">City</Label>
+            <Label htmlFor="city">{t.city}</Label>
             <Input id="city" name="city" defaultValue="Addis Ababa" />
           </div>
           <div>
-            <Label>Exact place on the map</Label>
+            <Label>{t.exactPlaceOnMap}</Label>
             <p className="mb-2 text-xs text-gray-500">
-              Put the dot on the home. Buyers then see the real place in map search. You can drag the dot,
-              or search a landmark above the map.
+              {t.mapNote}
             </p>
             <PinPicker
               value={point}
@@ -294,28 +295,28 @@ export function SellForm() {
         </section>
 
         <section className="space-y-4">
-          <h2 className="text-xl font-semibold">Media</h2>
+          <h2 className="text-xl font-semibold">{t.media}</h2>
           <div>
-            <Label htmlFor="images">Photos</Label>
+            <Label htmlFor="images">{t.photos}</Label>
             <Input id="images" name="images" type="file" accept="image/*" multiple />
-            <p className="text-xs text-gray-500 mt-1">Add 3 to 8 clear photos. You can select more than one file.</p>
+            <p className="text-xs text-gray-500 mt-1">{t.photosHint}</p>
           </div>
           <div>
-            <Label>3D walkthrough (optional)</Label>
+            <Label>{t.walkthrough3dOptional}</Label>
             <div className="mt-1">
               <TourCapture value={tourRooms} onChange={setTourRooms} />
             </div>
           </div>
           <div>
-            <Label htmlFor="tour_url">Video tour link (optional)</Label>
-            <Input id="tour_url" name="tour_url" placeholder="https://youtube.com/watch?v=..." />
-            <p className="text-xs text-gray-500 mt-1">Paste a YouTube link. It will show on your listing page.</p>
+            <Label htmlFor="tour_url">{t.videoTourLinkOptional}</Label>
+            <Input id="tour_url" name="tour_url" placeholder={t.videoTourPlaceholder} />
+            <p className="text-xs text-gray-500 mt-1">{t.videoTourHint}</p>
           </div>
         </section>
 
         {error && <p className="text-sm text-red-600">{error}</p>}
         <Button type="submit" size="lg" disabled={loading}>
-          {loading ? 'Submitting...' : 'Submit for review'}
+          {loading ? t.submitting : t.submitForReview}
         </Button>
       </form>
     </div>
