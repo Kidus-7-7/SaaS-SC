@@ -1,7 +1,8 @@
 # Addis Balebet on a host with a disk.
 #
-# The app keeps its data in one SQLite file. Mount a disk at /data and set
-# DATA_DIR=/data, so the data survives restarts and new deploys.
+# The app keeps its data in one SQLite file and its uploads in /data/uploads.
+# Mount a disk at /data and set DATA_DIR=/data, so the data and the uploads
+# survive restarts and new deploys.
 #   docker build -t addis-balebet .
 #   docker run -p 3000:3000 -v addis-data:/data --env-file .env addis-balebet
 
