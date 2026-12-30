@@ -5,9 +5,11 @@ import { HeroSearch } from '@/components/hero-search';
 import { AdSlot } from '@/components/ad-slot';
 import { MarketProvider } from '@/components/home/market-context';
 import { FeaturedProperties } from '@/components/home/featured-properties';
+import { cookies } from 'next/headers';
 import { listProperties, listTopics, stats } from '@/lib/db';
+import { getDictionary, isLang } from '@/lib/i18n';
 
-export default function HomePage() {
+export default async function HomePage() {
   // One set of cards for each Buy / Rent button.
   const pick = (listingType: 'sale' | 'rent') => {
     const featured = listProperties({ featured: true, listingType, limit: 3 });
@@ -17,6 +19,9 @@ export default function HomePage() {
   const rentCards = pick('rent');
   const counts = stats();
   const topics = listTopics().slice(0, 2);
+  const cookieStore = await cookies();
+  const lang = isLang(cookieStore.get('lang')?.value) ? cookieStore.get('lang')!.value : 'en';
+  const t = getDictionary(lang as 'en' | 'am').home;
 
   return (
     <div>
@@ -31,24 +36,24 @@ export default function HomePage() {
         />
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-8 sm:pt-14 sm:pb-10 text-center">
           <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-medium text-white/80 backdrop-blur">
-            <ShieldCheck className="h-3.5 w-3.5" /> Every listing reviewed by our team
+            <ShieldCheck className="h-3.5 w-3.5" /> {t.heroBadge}
           </span>
           <h1 className="mt-6 text-4xl md:text-5xl font-extrabold text-white tracking-tight">
-            Find your next home in Ethiopia
+            {t.heroTitle}
           </h1>
           <p className="text-base sm:text-lg text-white/70 mt-4 mb-6 max-w-2xl mx-auto">
-            Verified listings in Addis Ababa, virtual tours, agent profiles and market insight. One place for buyers, renters, sellers and agents.
+            {t.heroSubtitle}
           </p>
           <HeroSearch />
           <div className="mt-7 grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl mx-auto text-sm">
             <span className="flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-white/80 backdrop-blur">
-              <Building2 className="h-4 w-4 text-emerald-300" /> {counts.properties} active listings
+              <Building2 className="h-4 w-4 text-emerald-300" /> {counts.properties} {t.activeListings}
             </span>
             <span className="flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-white/80 backdrop-blur">
-              <Users className="h-4 w-4 text-emerald-300" /> {counts.agents} verified agents
+              <Users className="h-4 w-4 text-emerald-300" /> {counts.agents} {t.verifiedAgents}
             </span>
             <span className="flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-white/80 backdrop-blur">
-              <ShieldCheck className="h-4 w-4 text-emerald-300" /> Every listing reviewed
+              <ShieldCheck className="h-4 w-4 text-emerald-300" /> {t.everyListingReviewed}
             </span>
           </div>
         </div>
@@ -60,30 +65,30 @@ export default function HomePage() {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 rounded-2xl border border-black/5 bg-white p-7 sm:p-8 shadow-card">
-            <p className="eyebrow">Why Addis Balebet</p>
-            <h2 className="mt-1.5 text-xl sm:text-2xl font-extrabold tracking-tight mb-6">What you can do here</h2>
+            <p className="eyebrow">{t.whyEyebrow}</p>
+            <h2 className="mt-1.5 text-xl sm:text-2xl font-extrabold tracking-tight mb-6">{t.whyTitle}</h2>
             <div className="grid sm:grid-cols-2 gap-x-8 gap-y-6">
               <div>
-                <h3 className="text-base font-semibold tracking-normal mb-1">Search with real filters</h3>
-                <p className="text-sm text-gray-600">Filter by sub city, price, bedrooms and property type. Every page is fast and simple to use.</p>
+                <h3 className="text-base font-semibold tracking-normal mb-1">{t.searchFiltersTitle}</h3>
+                <p className="text-sm text-gray-600">{t.searchFiltersBody}</p>
               </div>
               <div>
-                <h3 className="text-base font-semibold tracking-normal mb-1">Take a virtual tour</h3>
-                <p className="text-sm text-gray-600">Watch a video walkthrough before you travel across the city.</p>
+                <h3 className="text-base font-semibold tracking-normal mb-1">{t.virtualTourTitle}</h3>
+                <p className="text-sm text-gray-600">{t.virtualTourBody}</p>
               </div>
               <div>
-                <h3 className="text-base font-semibold tracking-normal mb-1">Message the agent</h3>
-                <p className="text-sm text-gray-600">Ask a question or book a viewing. Keep every reply in one inbox.</p>
+                <h3 className="text-base font-semibold tracking-normal mb-1">{t.messageAgentTitle}</h3>
+                <p className="text-sm text-gray-600">{t.messageAgentBody}</p>
               </div>
               <div>
-                <h3 className="text-base font-semibold tracking-normal mb-1">Sell with confidence</h3>
-                <p className="text-sm text-gray-600">Publish a listing, then our team reviews it before it goes live.</p>
+                <h3 className="text-base font-semibold tracking-normal mb-1">{t.sellTitle}</h3>
+                <p className="text-sm text-gray-600">{t.sellBody}</p>
               </div>
             </div>
             <div className="mt-7 flex flex-wrap gap-2.5">
-              <Link href="/sell"><Button className="rounded-xl">List your property</Button></Link>
-              <Link href="/agents"><Button variant="outline" className="rounded-xl">Find an agent</Button></Link>
-              <Link href="/advertise"><Button variant="outline" className="rounded-xl">Advertise with us</Button></Link>
+              <Link href="/sell"><Button className="rounded-xl">{t.listProperty}</Button></Link>
+              <Link href="/agents"><Button variant="outline" className="rounded-xl">{t.findAgent}</Button></Link>
+              <Link href="/advertise"><Button variant="outline" className="rounded-xl">{t.advertiseWithUs}</Button></Link>
             </div>
           </div>
           <div className="space-y-6">
@@ -93,9 +98,9 @@ export default function HomePage() {
                 <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
                   <MapPin className="h-4 w-4" />
                 </span>
-                Community
+                {t.communityTitle}
               </h3>
-              <p className="text-sm text-gray-600 mb-4">Ask about neighbourhoods, prices and the paperwork before you commit.</p>
+              <p className="text-sm text-gray-600 mb-4">{t.communityBody}</p>
               <ul className="space-y-3">
                 {topics.map((topic) => (
                   <li key={topic.id} className="rounded-xl p-2 -mx-2 transition-colors hover:bg-gray-50">
@@ -107,7 +112,7 @@ export default function HomePage() {
                 ))}
               </ul>
               <Link href="/community" className="mt-3 inline-flex items-center text-sm font-medium text-primary hover:underline">
-                Open the forum <ArrowRight className="h-4 w-4 ml-1" />
+                {t.openForum} <ArrowRight className="h-4 w-4 ml-1" />
               </Link>
             </div>
           </div>

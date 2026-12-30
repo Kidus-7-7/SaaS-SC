@@ -8,9 +8,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useT } from '@/components/language-provider';
 
 export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
   const router = useRouter();
+  const t = useT().auth;
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -52,8 +54,8 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
       setNotice(
         res.ok
           ? channel === 'phone' && json.delivery !== 'email'
-            ? 'We sent a six digit code by text message. Enter it below.'
-            : 'We sent a six digit code to your email. Enter it below.'
+            ? t.smsSent
+            : t.emailSent
           : null,
       );
       return;
@@ -106,8 +108,8 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
     setDelivery(json.delivery === 'email' ? 'email' : delivery);
     setNotice(
       via === 'phone' && json.delivery !== 'email'
-        ? 'A new text message is on the way. It can take a minute.'
-        : 'A new code is on the way to your email. It can take a minute.',
+        ? t.newSms
+        : t.newEmail,
     );
   };
 
@@ -116,41 +118,42 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
       <div className="max-w-md mx-auto px-4 py-14">
         <div className="rounded-lg border p-8">
           <h1 className="text-2xl font-bold">
-            {via === 'phone' && delivery !== 'email' ? 'Check your phone' : 'Check your email'}
+            {via === 'phone' && delivery !== 'email' ? t.verifyPhoneTitle : t.verifyEmailTitle}
           </h1>
           {via === 'phone' && delivery === 'email' ? (
             <>
               <p className="text-sm text-gray-600 mt-1">
-                We could not send a text message to{' '}
-                <span className="font-medium text-gray-900">{pendingPhone}</span>. We sent a six digit code to{' '}
-                <span className="font-medium text-gray-900">{pendingEmail}</span> instead. Enter it to open your account.
+                {t.checkEmailFallbackBody}{' '}
+                <span className="font-medium text-gray-900">{pendingPhone}</span>.{' '}
+                <span className="font-medium text-gray-900">{pendingEmail}</span>{' '}
+                {t.enterToOpen}
               </p>
             </>
           ) : (
             <p className="text-sm text-gray-600 mt-1">
-              We sent a six digit code by text message to{' '}
-              <span className="font-medium text-gray-900">{pendingPhone}</span>. Enter it to open your account.
+              {t.checkPhoneBody}{' '}
+              <span className="font-medium text-gray-900">{pendingPhone}</span>. {t.enterToOpen}
             </p>
           )}
           {via === 'phone' && pendingEmail && delivery !== 'email' && (
-            <p className="text-xs text-gray-500 mt-1">The same code also went to {pendingEmail}.</p>
+            <p className="text-xs text-gray-500 mt-1">{t.sameCodeAlsoWent} {pendingEmail}.</p>
           )}
 
           <form onSubmit={verify} className="mt-6 space-y-4">
             <div>
-              <Label htmlFor="code">Code</Label>
+              <Label htmlFor="code">{t.codeLabel}</Label>
               <Input id="code" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required />
             </div>
             {error && <p className="text-sm text-red-600">{error}</p>}
             {notice && <p className="text-sm text-green-700">{notice}</p>}
             <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? 'Please wait...' : 'Confirm phone'}
+              {loading ? t.pleaseWait : t.confirmPhone}
             </Button>
           </form>
 
           <div className="mt-5 flex items-center justify-between text-sm">
             <button type="button" onClick={resend} disabled={loading} className="font-medium underline">
-              Send a new code
+              {t.sendNewCode}
             </button>
             <button
               type="button"
@@ -161,7 +164,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
               }}
               className="text-gray-600 underline"
             >
-              {via === 'phone' ? 'Use another number' : 'Use another email'}
+              {via === 'phone' ? t.useAnotherNumber : t.useAnotherEmail}
             </button>
           </div>
         </div>
@@ -172,20 +175,20 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
   return (
     <div className={`${isRs ? 'max-w-2xl' : 'max-w-md'} mx-auto px-4 py-14`}>
       <div className="rounded-lg border p-6 sm:p-8">
-        <h1 className="text-2xl font-bold">{mode === 'login' ? 'Log in' : 'Create your account'}</h1>
+        <h1 className="text-2xl font-bold">{mode === 'login' ? t.loginTitle : t.signupTitle}</h1>
         <p className="text-sm text-gray-600 mt-1">
-          {mode === 'login' ? 'Welcome back to Addis Balebet.' : 'Post listings, save homes and message agents.'}
+          {mode === 'login' ? t.loginSubtitle : t.signupSubtitle}
         </p>
 
         <form onSubmit={submit} className="mt-6 space-y-5">
           {mode === 'signup' && (
             <div className={isRs ? 'grid sm:grid-cols-2 gap-4' : 'space-y-4'}>
               <div>
-                <Label htmlFor="full_name">Full name</Label>
+                <Label htmlFor="full_name">{t.fullName}</Label>
                 <Input id="full_name" name="full_name" required />
               </div>
               <div>
-                <Label htmlFor="phone">Mobile number</Label>
+                <Label htmlFor="phone">{t.mobileNumber}</Label>
                 <Input
                   id="phone"
                   name="phone"
@@ -196,26 +199,25 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
                   title="An Ethiopian mobile number, for example 0911 234 567"
                 />
                 <p className="mt-1 text-xs text-gray-500">
-                  We send a code by text message to this number. If no text message can be sent, the code goes to
-                  your email. One number, one account.
+                  {t.mobileHint}
                 </p>
               </div>
             </div>
           )}
           <div className={isRs ? 'grid sm:grid-cols-2 gap-4' : 'space-y-4'}>
             <div>
-              <Label htmlFor="email">Email</Label>
+              <Label htmlFor="email">{t.email}</Label>
               <Input id="email" name="email" type="email" required />
             </div>
             <div>
-              <Label htmlFor="password">Password</Label>
+              <Label htmlFor="password">{t.password}</Label>
               <Input id="password" name="password" type="password" minLength={6} required />
-              <p className="mt-1 text-xs text-gray-500">At least 6 characters.</p>
+              <p className="mt-1 text-xs text-gray-500">{t.passwordHint}</p>
             </div>
           </div>
           {mode === 'signup' && (
             <div>
-              <Label htmlFor="role">I am signing up as</Label>
+              <Label htmlFor="role">{t.roleLabel}</Label>
               <select
                 id="role"
                 name="role"
@@ -223,12 +225,12 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
                 onChange={(event) => setRole(event.target.value)}
                 className="mt-1 rounded-md border p-2 w-full bg-white"
               >
-                <option value="user">A buyer, renter or owner</option>
-                <option value="agent">A real estate agent</option>
-                <option value="rs">A Real Estate company (RS account)</option>
+                <option value="user">{t.roleBuyer}</option>
+                <option value="agent">{t.roleAgent}</option>
+                <option value="rs">{t.roleRs}</option>
               </select>
               <p className="mt-1 text-xs text-gray-500">
-                Only Real Estate (RS) accounts and admins can publish ads and listings.
+                {t.roleHint}
               </p>
             </div>
           )}
@@ -239,24 +241,23 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
                   <Building2 className="h-5 w-5" />
                 </span>
                 <div>
-                  <h2 className="text-lg font-semibold">Real Estate company registration</h2>
+                  <h2 className="text-lg font-semibold">{t.rsSectionTitle}</h2>
                   <p className="text-xs text-gray-600 mt-0.5">
-                    Tell us about your company. We ask for your license papers and your company figures. An admin
-                    checks your account before it goes live.
+                    {t.rsSectionSubtitle}
                   </p>
                 </div>
               </div>
 
               <div className="space-y-4">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Company details</h3>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">{t.companyDetails}</h3>
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div>
-                    <Label htmlFor="agency">Company name</Label>
+                    <Label htmlFor="agency">{t.companyName}</Label>
                     <Input id="agency" name="agency" required />
                   </div>
                   <div>
                     <Label htmlFor="website">
-                      Company website <span className="font-normal text-gray-400">(optional)</span>
+                      {t.companyWebsite} <span className="font-normal text-gray-400">{t.optional}</span>
                     </Label>
                     <div className="relative">
                       <Globe className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
@@ -273,7 +274,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
                   </div>
                 </div>
                 <div>
-                  <Label htmlFor="bio">Company background</Label>
+                  <Label htmlFor="bio">{t.companyBackground}</Label>
                   <Textarea
                     id="bio"
                     name="bio"
@@ -286,18 +287,18 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
               </div>
 
               <div className="space-y-4 border-t pt-5">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">License and certificate</h3>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">{t.licenseAndCertificate}</h3>
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div>
-                    <Label htmlFor="license_number">License number</Label>
+                    <Label htmlFor="license_number">{t.licenseNumber}</Label>
                     <Input id="license_number" name="license_number" required />
                   </div>
                   <div>
-                    <Label htmlFor="certificate_no">Certificate number</Label>
+                    <Label htmlFor="certificate_no">{t.certificateNumber}</Label>
                     <Input id="certificate_no" name="certificate_no" required />
                   </div>
                   <div>
-                    <Label htmlFor="certificate_issuer">Who issued the certificate</Label>
+                    <Label htmlFor="certificate_issuer">{t.certificateIssuer}</Label>
                     <Input
                       id="certificate_issuer"
                       name="certificate_issuer"
@@ -306,10 +307,10 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
                     />
                   </div>
                   <div>
-                    <Label htmlFor="certificate">Eligibility certificate file</Label>
+                    <Label htmlFor="certificate">{t.eligibilityCertificate}</Label>
                     <Input id="certificate" name="certificate" type="file" accept="image/*,application/pdf" required className="bg-white" />
                     <p className="mt-1 text-xs text-gray-500">
-                      A photo or scan of the license paper. JPG, PNG, WebP or PDF, up to 6 MB.
+                      {t.certificateHint}
                     </p>
                   </div>
                 </div>
@@ -317,24 +318,24 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
 
               <div className="space-y-4 border-t pt-5">
                 <div>
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Company figures</h3>
-                  <p className="text-xs text-gray-500 mt-0.5">Type 0 if a figure is zero.</p>
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">{t.companyFigures}</h3>
+                  <p className="text-xs text-gray-500 mt-0.5">{t.figuresHint}</p>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <Label htmlFor="total_sites">Total number of sites</Label>
+                    <Label htmlFor="total_sites">{t.totalSites}</Label>
                     <Input id="total_sites" name="total_sites" type="number" min={0} step={1} required className="bg-white" />
                   </div>
                   <div>
-                    <Label htmlFor="active_sites">Sites with active ads</Label>
+                    <Label htmlFor="active_sites">{t.activeSites}</Label>
                     <Input id="active_sites" name="active_sites" type="number" min={0} step={1} required className="bg-white" />
                   </div>
                   <div>
-                    <Label htmlFor="completed_sales">Satisfied homeowners / completed sales</Label>
+                    <Label htmlFor="completed_sales">{t.completedSales}</Label>
                     <Input id="completed_sales" name="completed_sales" type="number" min={0} step={1} required className="bg-white" />
                   </div>
                   <div>
-                    <Label htmlFor="developing_sites">Sites under development</Label>
+                    <Label htmlFor="developing_sites">{t.developingSites}</Label>
                     <Input id="developing_sites" name="developing_sites" type="number" min={0} step={1} required className="bg-white" />
                   </div>
                 </div>
@@ -343,22 +344,22 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
           )}
           {error && <p className="text-sm text-red-600">{error}</p>}
           <Button type="submit" className="w-full" disabled={loading}>
-            {loading ? 'Please wait...' : mode === 'login' ? 'Log in' : 'Create account'}
+            {loading ? t.pleaseWait : mode === 'login' ? t.submitLogin : t.submitSignup}
           </Button>
         </form>
 
         <p className="text-sm text-gray-600 mt-5 text-center">
           {mode === 'login' ? (
-            <>New here? <Link href="/signup" className="font-medium underline">Create an account</Link></>
+            <>{t.newHere} <Link href="/signup" className="font-medium underline">{t.createAccount}</Link></>
           ) : (
-            <>Already have an account? <Link href="/login" className="font-medium underline">Log in</Link></>
+            <>{t.alreadyHaveAccount} <Link href="/login" className="font-medium underline">{t.logInLink}</Link></>
           )}
         </p>
       </div>
 
       {mode === 'login' && (
         <div className="mt-4 rounded-lg border bg-gray-50 p-4 text-xs text-gray-600">
-          <p className="font-medium text-gray-900 mb-1">Demo accounts</p>
+          <p className="font-medium text-gray-900 mb-1">{t.demoAccounts}</p>
           <p>Admin: admin@addisbalebet.com / admin123</p>
           <p>Agent: sara@addisbalebet.com / agent123</p>
           <p>Buyer: buyer@addisbalebet.com / buyer123</p>

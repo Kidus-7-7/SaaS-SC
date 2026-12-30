@@ -5,9 +5,11 @@ import { useState } from 'react';
 import { Search, MapPin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useMarket, type Market } from '@/components/home/market-context';
+import { useT } from '@/components/language-provider';
 
 export function HeroSearch() {
   const router = useRouter();
+  const t = useT().home;
   const [q, setQ] = useState('');
   const [localType, setLocalType] = useState<Market>('buy');
   // On the home page the choice is shared, so the featured cards can follow it.
@@ -37,7 +39,7 @@ export function HeroSearch() {
               type === option ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-800'
             }`}
           >
-            {option}
+            {option === 'buy' ? t.heroBuy : t.heroRent}
           </button>
         ))}
       </div>
@@ -46,13 +48,13 @@ export function HeroSearch() {
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Bole, CMC, apartment, villa..."
-          aria-label="Search homes"
+          placeholder={t.searchPlaceholder}
+          aria-label={t.searchAria}
           className="h-12 w-full rounded-xl border-0 bg-transparent pl-10 pr-3 text-base placeholder:text-gray-400 focus:ring-0"
         />
       </div>
       <Button type="submit" size="lg" className="h-12 rounded-xl px-6 shrink-0">
-        <Search className="h-5 w-5 mr-2" /> Search
+        <Search className="h-5 w-5 mr-2" /> {t.searchButton}
       </Button>
     </form>
   );

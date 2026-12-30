@@ -1,7 +1,11 @@
+'use client';
+
 import Link from 'next/link';
 import { Building2 } from 'lucide-react';
+import { useT } from '@/components/language-provider';
 
 export function SiteFooter() {
+  const t = useT();
   return (
     <footer className="mt-16 bg-[#0b1f1a] text-white/70">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
@@ -14,44 +18,44 @@ export function SiteFooter() {
               <span className="font-display text-[17px] font-extrabold tracking-tight text-white">Addis Balebet</span>
             </Link>
             <p className="text-sm leading-relaxed">
-              The property marketplace for Ethiopia. Find, rent, sell and talk to trusted agents.
+              {t.footer.tagline}
             </p>
           </div>
 
           <div>
-            <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">Properties</h3>
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">{t.footer.properties}</h3>
             <ul className="mt-4 space-y-3 text-sm">
-              <li><Link href="/properties/list/buy" className="hover:text-white transition-colors">Buy a home</Link></li>
-              <li><Link href="/properties/list/rent" className="hover:text-white transition-colors">Rent a home</Link></li>
-              <li><Link href="/sell" className="hover:text-white transition-colors">List your property</Link></li>
-              <li><Link href="/agents" className="hover:text-white transition-colors">Find an agent</Link></li>
+              <li><Link href="/properties/list/buy" className="hover:text-white transition-colors">{t.footer.buyHome}</Link></li>
+              <li><Link href="/properties/list/rent" className="hover:text-white transition-colors">{t.footer.rentHome}</Link></li>
+              <li><Link href="/sell" className="hover:text-white transition-colors">{t.footer.listProperty}</Link></li>
+              <li><Link href="/agents" className="hover:text-white transition-colors">{t.footer.findAgent}</Link></li>
             </ul>
           </div>
 
           <div>
-            <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">Company</h3>
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">{t.footer.company}</h3>
             <ul className="mt-4 space-y-3 text-sm">
-              <li><Link href="/about" className="hover:text-white transition-colors">About</Link></li>
-              <li><Link href="/partners" className="hover:text-white transition-colors">Partners</Link></li>
-              <li><Link href="/advertise" className="hover:text-white transition-colors">Advertise</Link></li>
-              <li><Link href="/contact" className="hover:text-white transition-colors">Contact</Link></li>
+              <li><Link href="/about" className="hover:text-white transition-colors">{t.footer.about}</Link></li>
+              <li><Link href="/partners" className="hover:text-white transition-colors">{t.footer.partners}</Link></li>
+              <li><Link href="/advertise" className="hover:text-white transition-colors">{t.footer.advertise}</Link></li>
+              <li><Link href="/contact" className="hover:text-white transition-colors">{t.footer.contact}</Link></li>
             </ul>
           </div>
 
           <div>
-            <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">Account</h3>
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">{t.footer.account}</h3>
             <ul className="mt-4 space-y-3 text-sm">
-              <li><Link href="/signup" className="hover:text-white transition-colors">Create account</Link></li>
-              <li><Link href="/dashboard" className="hover:text-white transition-colors">Dashboard</Link></li>
-              <li><Link href="/pricing" className="hover:text-white transition-colors">Plans</Link></li>
-              <li><Link href="/community" className="hover:text-white transition-colors">Community</Link></li>
+              <li><Link href="/signup" className="hover:text-white transition-colors">{t.footer.createAccount}</Link></li>
+              <li><Link href="/dashboard" className="hover:text-white transition-colors">{t.footer.dashboard}</Link></li>
+              <li><Link href="/pricing" className="hover:text-white transition-colors">{t.footer.plans}</Link></li>
+              <li><Link href="/community" className="hover:text-white transition-colors">{t.footer.community}</Link></li>
             </ul>
           </div>
         </div>
 
         <div className="mt-12 border-t border-white/10 pt-6 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <p className="text-sm">© {new Date().getFullYear()} Addis Balebet. All rights reserved.</p>
-          <p className="text-sm">Addis Ababa, Ethiopia</p>
+          <p className="text-sm">© {new Date().getFullYear()} Addis Balebet. {t.footer.rights}</p>
+          <p className="text-sm">{t.footer.location}</p>
         </div>
       </div>
     </footer>
