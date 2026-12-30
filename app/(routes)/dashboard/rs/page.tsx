@@ -42,7 +42,7 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
 
   const sp = await searchParams;
   const rs = user as typeof user & {
-    agency?: string | null; bio?: string | null; license_number?: string | null;
+    agency?: string | null; bio?: string | null; license_number?: string | null; website?: string | null;
     certificate_no?: string | null; certificate_issuer?: string | null; certificate_url?: string | null;
     total_sites?: number | null; completed_sales?: number | null; developing_sites?: number | null;
   };
@@ -64,6 +64,11 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
           <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Real Estate (RS) account</p>
           <h1 className="text-3xl font-bold mt-1">{rs.agency || user.full_name}</h1>
           <p className="text-gray-600 mt-1">{user.full_name} · {user.email}</p>
+          {rs.website && (
+            <a href={rs.website} target="_blank" rel="noreferrer" className="text-sm text-primary underline">
+              {rs.website.replace(/^https?:\/\//, '')}
+            </a>
+          )}
         </div>
         <div className="flex gap-2">
           {approved && <Link href="/sell"><Button>Add a listing</Button></Link>}
@@ -226,6 +231,7 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
                 license_number: rs.license_number || '',
                 certificate_no: rs.certificate_no || '',
                 certificate_issuer: rs.certificate_issuer || '',
+                website: rs.website || '',
                 phone: user.phone || '',
                 total_sites: Number(rs.total_sites || 0),
                 completed_sales: Number(rs.completed_sales || 0),

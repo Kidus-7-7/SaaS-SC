@@ -269,7 +269,7 @@ function migrate(db: DatabaseSync) {
   if (!propertyCols.includes('tour_rooms')) db.exec("ALTER TABLE properties ADD COLUMN tour_rooms TEXT DEFAULT '[]'");
 
   // Real Estate (RS) accounts: eligibility papers and company figures from sign up.
-  for (const col of ['certificate_no', 'certificate_issuer', 'certificate_url']) {
+  for (const col of ['certificate_no', 'certificate_issuer', 'certificate_url', 'website']) {
     if (!userCols.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} TEXT`);
   }
   for (const col of ['total_sites', 'active_sites', 'completed_sales', 'developing_sites']) {
@@ -791,7 +791,7 @@ export function getAgent(id: string): Record<string, any> | null {
   const db = getDb();
   const row = db.prepare(`
     SELECT u.id, u.full_name, u.email, u.phone, u.agency, u.bio, u.avatar_url, u.license_number, u.created_at, u.role,
-      u.certificate_no, u.certificate_issuer, u.total_sites, u.active_sites, u.completed_sales, u.developing_sites,
+      u.certificate_no, u.certificate_issuer, u.website, u.total_sites, u.active_sites, u.completed_sales, u.developing_sites,
       (SELECT COUNT(*) FROM properties p WHERE p.agent_id = u.id AND p.status = 'available') AS listings,
       (SELECT AVG(r.rating) FROM agent_reviews r WHERE r.agent_id = u.id) AS rating,
       (SELECT COUNT(*) FROM agent_reviews r WHERE r.agent_id = u.id) AS review_count
@@ -1130,7 +1130,7 @@ export function adminOverview() {
     WHERE p.status = 'pending' ORDER BY p.created_at DESC`).all() as Row[];
   const users = db.prepare('SELECT id, email, full_name, role, rs_status, created_at FROM users ORDER BY created_at DESC').all() as Row[];
   const rsAccounts = db.prepare(`
-    SELECT id, email, full_name, phone, agency, bio, license_number, certificate_no, certificate_issuer,
+    SELECT id, email, full_name, phone, agency, bio, license_number, website, certificate_no, certificate_issuer,
            certificate_url, total_sites, active_sites, completed_sales, developing_sites, rs_status, created_at
     FROM users WHERE role = 'rs'
     ORDER BY (rs_status = 'pending') DESC, created_at DESC`).all() as Row[];
@@ -1297,7 +1297,7 @@ export function createUser(input: {
   email: string; full_name: string; password: string; phone?: string; role?: string;
   email_verified?: boolean; phone_verified?: boolean;
   agency?: string; license_number?: string; bio?: string;
-  certificate_no?: string; certificate_issuer?: string; certificate_url?: string;
+  certificate_no?: string; certificate_issuer?: string; certificate_url?: string; website?: string | null;
   total_sites?: number; active_sites?: number; completed_sales?: number; developing_sites?: number;
 }) {
   const db = getDb();
@@ -1305,13 +1305,13 @@ export function createUser(input: {
   const role = input.role ?? 'user';
   db.prepare(`INSERT INTO users
     (id, email, full_name, phone, password_hash, role, email_verified, phone_verified,
-     agency, license_number, bio, certificate_no, certificate_issuer, certificate_url,
+     agency, license_number, bio, website, certificate_no, certificate_issuer, certificate_url,
      total_sites, active_sites, completed_sales, developing_sites, rs_status)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(
       id, input.email.toLowerCase(), input.full_name, input.phone ?? null, hashPassword(input.password),
       role, input.email_verified === false ? 0 : 1, input.phone_verified === false ? 0 : 1,
-      input.agency ?? null, input.license_number ?? null, input.bio ?? null,
+      input.agency ?? null, input.license_number ?? null, input.bio ?? null, input.website ?? null,
       input.certificate_no ?? null, input.certificate_issuer ?? null, input.certificate_url ?? null,
       input.total_sites ?? 0, input.active_sites ?? 0, input.completed_sales ?? 0, input.developing_sites ?? 0,
       role === 'rs' ? 'pending' : null,
@@ -1331,7 +1331,7 @@ export function updateUserPhone(userId: string, phone: string) {
 /** Change the company details or the figures of a Real Estate (RS) account. */
 export function updateUserFields(userId: string, fields: Record<string, string | number | null>) {
   const allowed = [
-    'full_name', 'phone', 'agency', 'license_number', 'bio',
+    'full_name', 'phone', 'agency', 'license_number', 'bio', 'website',
     'certificate_no', 'certificate_issuer', 'certificate_url',
     'total_sites', 'active_sites', 'completed_sales', 'developing_sites',
   ];

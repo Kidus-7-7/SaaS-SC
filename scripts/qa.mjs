@@ -168,6 +168,7 @@ async function main() {
     form.set('phone', '0911777888');
     form.set('role', 'rs');
     form.set('agency', 'RS Check PLC');
+    form.set('website', 'https://www.rscheck.example.com');
     form.set('bio', 'We sell apartments in Addis Ababa for the QA bot.');
     form.set('license_number', 'LIC-QA');
     form.set('certificate_no', 'CERT-QA');
@@ -179,6 +180,29 @@ async function main() {
     const res = await visit('/api/auth/signup', { method: 'POST', body: form });
     expect(res.status === 400, `returned ${res.status}`);
     expect(/certificate/i.test(res.text), 'the message does not mention the certificate');
+    return '400 with a clear message';
+  });
+
+  await check('RS sign up refuses a wrong website address', async () => {
+    const form = new FormData();
+    form.set('email', 'rs-site-check@example.com');
+    form.set('password', 'phone12345');
+    form.set('full_name', 'RS Site Check');
+    form.set('phone', '0911777889');
+    form.set('role', 'rs');
+    form.set('agency', 'RS Site Check PLC');
+    form.set('website', 'not a website');
+    form.set('bio', 'We sell apartments in Addis Ababa for the QA bot.');
+    form.set('license_number', 'LIC-QA');
+    form.set('certificate_no', 'CERT-QA');
+    form.set('certificate_issuer', 'QA office');
+    form.set('total_sites', '3');
+    form.set('active_sites', '1');
+    form.set('completed_sales', '5');
+    form.set('developing_sites', '1');
+    const res = await visit('/api/auth/signup', { method: 'POST', body: form });
+    expect(res.status === 400, `returned ${res.status}`);
+    expect(/website/i.test(res.text), 'the message does not mention the website');
     return '400 with a clear message';
   });
 

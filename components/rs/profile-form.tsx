@@ -13,6 +13,7 @@ export type RsProfileValues = {
   license_number: string;
   certificate_no: string;
   certificate_issuer: string;
+  website: string;
   phone: string;
   total_sites: number;
   completed_sales: number;
@@ -62,6 +63,10 @@ export function RsProfileForm({ initial }: { initial: RsProfileValues }) {
           <Label htmlFor="phone">Contact phone</Label>
           <Input id="phone" name="phone" type="tel" defaultValue={initial.phone} required />
         </div>
+      </div>
+      <div>
+        <Label htmlFor="website">Company website (optional)</Label>
+        <Input id="website" name="website" type="text" inputMode="url" placeholder="https://www.yourcompany.com" defaultValue={initial.website} />
       </div>
       <div>
         <Label htmlFor="bio">Company background</Label>

@@ -5,6 +5,7 @@ import { normalizePhone } from '@/lib/utils/phone';
 import { sendEmail } from '@/lib/email';
 import { smsConfigured } from '@/lib/sms';
 import { saveUpload } from '@/lib/uploads';
+import { normalizeWebsite } from '@/lib/utils/website';
 
 const CERT_EXTS = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
 const MAX_CERT_BYTES = 6 * 1024 * 1024;
@@ -67,7 +68,7 @@ export async function POST(request: Request) {
     const wantsRs = field('role') === 'rs';
     let rs: {
       agency: string; bio: string; license_number: string; certificate_no: string;
-      certificate_issuer: string; certificate_url?: string;
+      certificate_issuer: string; certificate_url?: string; website: string | null;
       total_sites: number; active_sites: number; completed_sales: number; developing_sites: number;
     } | null = null;
 
@@ -85,6 +86,15 @@ export async function POST(request: Request) {
       if (!issuer) missing.push('who issued the certificate');
       if (missing.length) {
         return NextResponse.json({ error: `Please fill in: ${missing.join(', ')}.` }, { status: 400 });
+      }
+
+      // The company website is optional, but a wrong address is refused.
+      const website = normalizeWebsite(field('website'));
+      if (!website.ok) {
+        return NextResponse.json(
+          { error: 'Enter a full website address, for example https://www.yourcompany.com, or leave it empty.' },
+          { status: 400 },
+        );
       }
 
       const total = count(field('total_sites'), 'total sites');
@@ -119,7 +129,7 @@ export async function POST(request: Request) {
 
       rs = {
         agency, bio, license_number: license, certificate_no: certNo, certificate_issuer: issuer,
-        certificate_url: certificateUrl,
+        certificate_url: certificateUrl, website: website.value,
         total_sites: (total as any).value, active_sites: (active as any).value,
         completed_sales: (sales as any).value, developing_sites: (developing as any).value,
       };

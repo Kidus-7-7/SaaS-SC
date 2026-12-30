@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { findUserById, updateUserFields } from '@/lib/db';
 import { normalizePhone } from '@/lib/utils/phone';
+import { normalizeWebsite } from '@/lib/utils/website';
 
 export async function PATCH(request: Request) {
   const user = await getSessionUser();
@@ -32,6 +33,17 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: 'The company background must have at least 20 characters.' }, { status: 400 });
     }
     fields.bio = bio;
+  }
+
+  if (body.website !== undefined) {
+    const website = normalizeWebsite(String(body.website ?? ''));
+    if (!website.ok) {
+      return NextResponse.json(
+        { error: 'Enter a full website address, for example https://www.yourcompany.com, or leave it empty.' },
+        { status: 400 },
+      );
+    }
+    fields.website = website.value;
   }
 
   if (body.phone !== undefined) {

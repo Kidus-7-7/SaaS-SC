@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { Building2, Globe } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -169,16 +170,16 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
   }
 
   return (
-    <div className="max-w-md mx-auto px-4 py-14">
-      <div className="rounded-lg border p-8">
+    <div className={`${isRs ? 'max-w-2xl' : 'max-w-md'} mx-auto px-4 py-14`}>
+      <div className="rounded-lg border p-6 sm:p-8">
         <h1 className="text-2xl font-bold">{mode === 'login' ? 'Log in' : 'Create your account'}</h1>
         <p className="text-sm text-gray-600 mt-1">
           {mode === 'login' ? 'Welcome back to Addis Balebet.' : 'Post listings, save homes and message agents.'}
         </p>
 
-        <form onSubmit={submit} className="mt-6 space-y-4">
+        <form onSubmit={submit} className="mt-6 space-y-5">
           {mode === 'signup' && (
-            <>
+            <div className={isRs ? 'grid sm:grid-cols-2 gap-4' : 'space-y-4'}>
               <div>
                 <Label htmlFor="full_name">Full name</Label>
                 <Input id="full_name" name="full_name" required />
@@ -199,15 +200,18 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
                   your email. One number, one account.
                 </p>
               </div>
-            </>
+            </div>
           )}
-          <div>
-            <Label htmlFor="email">Email</Label>
-            <Input id="email" name="email" type="email" required />
-          </div>
-          <div>
-            <Label htmlFor="password">Password</Label>
-            <Input id="password" name="password" type="password" minLength={6} required />
+          <div className={isRs ? 'grid sm:grid-cols-2 gap-4' : 'space-y-4'}>
+            <div>
+              <Label htmlFor="email">Email</Label>
+              <Input id="email" name="email" type="email" required />
+            </div>
+            <div>
+              <Label htmlFor="password">Password</Label>
+              <Input id="password" name="password" type="password" minLength={6} required />
+              <p className="mt-1 text-xs text-gray-500">At least 6 characters.</p>
+            </div>
           </div>
           {mode === 'signup' && (
             <div>
@@ -217,7 +221,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
                 name="role"
                 value={role}
                 onChange={(event) => setRole(event.target.value)}
-                className="mt-1 rounded-md border p-2 w-full"
+                className="mt-1 rounded-md border p-2 w-full bg-white"
               >
                 <option value="user">A buyer, renter or owner</option>
                 <option value="agent">A real estate agent</option>
@@ -229,65 +233,109 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
             </div>
           )}
           {isRs && (
-            <div className="space-y-4 rounded-lg border bg-gray-50 p-4">
-              <div>
-                <h2 className="font-semibold">Real Estate company registration</h2>
-                <p className="text-xs text-gray-600 mt-1">
-                  Tell us about your company. We ask for your license papers and your company figures.
-                </p>
-              </div>
-              <div>
-                <Label htmlFor="agency">Company name</Label>
-                <Input id="agency" name="agency" required />
-              </div>
-              <div>
-                <Label htmlFor="bio">Company background</Label>
-                <Textarea
-                  id="bio"
-                  name="bio"
-                  required
-                  minLength={20}
-                  placeholder="What your company does, how long it has worked, and the areas it serves."
-                />
-              </div>
-              <div className="grid sm:grid-cols-2 gap-4">
+            <div className="space-y-6 rounded-xl border bg-gray-50/80 p-5 sm:p-6">
+              <div className="flex items-start gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <Building2 className="h-5 w-5" />
+                </span>
                 <div>
-                  <Label htmlFor="license_number">License number</Label>
-                  <Input id="license_number" name="license_number" required />
-                </div>
-                <div>
-                  <Label htmlFor="certificate_issuer">Who issued the certificate</Label>
-                  <Input id="certificate_issuer" name="certificate_issuer" required placeholder="e.g. Addis Ababa City Trade Bureau" />
-                </div>
-                <div>
-                  <Label htmlFor="certificate_no">Certificate number</Label>
-                  <Input id="certificate_no" name="certificate_no" required />
-                </div>
-                <div>
-                  <Label htmlFor="certificate">Eligibility certificate file</Label>
-                  <Input id="certificate" name="certificate" type="file" accept="image/*,application/pdf" required />
-                  <p className="mt-1 text-xs text-gray-500">A photo or scan of the license paper. JPG, PNG, WebP or PDF, up to 6 MB.</p>
+                  <h2 className="text-lg font-semibold">Real Estate company registration</h2>
+                  <p className="text-xs text-gray-600 mt-0.5">
+                    Tell us about your company. We ask for your license papers and your company figures. An admin
+                    checks your account before it goes live.
+                  </p>
                 </div>
               </div>
-              <div>
-                <p className="text-sm font-medium">Company figures</p>
-                <p className="text-xs text-gray-500 mb-2">Type 0 if the figure is zero.</p>
+
+              <div className="space-y-4">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Company details</h3>
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="agency">Company name</Label>
+                    <Input id="agency" name="agency" required />
+                  </div>
+                  <div>
+                    <Label htmlFor="website">
+                      Company website <span className="font-normal text-gray-400">(optional)</span>
+                    </Label>
+                    <div className="relative">
+                      <Globe className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                      <Input
+                        id="website"
+                        name="website"
+                        type="text"
+                        inputMode="url"
+                        autoComplete="url"
+                        placeholder="https://www.yourcompany.com"
+                        className="pl-9"
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <Label htmlFor="bio">Company background</Label>
+                  <Textarea
+                    id="bio"
+                    name="bio"
+                    required
+                    minLength={20}
+                    rows={3}
+                    placeholder="What your company does, how long it has worked, and the areas it serves."
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-4 border-t pt-5">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">License and certificate</h3>
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="license_number">License number</Label>
+                    <Input id="license_number" name="license_number" required />
+                  </div>
+                  <div>
+                    <Label htmlFor="certificate_no">Certificate number</Label>
+                    <Input id="certificate_no" name="certificate_no" required />
+                  </div>
+                  <div>
+                    <Label htmlFor="certificate_issuer">Who issued the certificate</Label>
+                    <Input
+                      id="certificate_issuer"
+                      name="certificate_issuer"
+                      required
+                      placeholder="e.g. Addis Ababa City Trade Bureau"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="certificate">Eligibility certificate file</Label>
+                    <Input id="certificate" name="certificate" type="file" accept="image/*,application/pdf" required className="bg-white" />
+                    <p className="mt-1 text-xs text-gray-500">
+                      A photo or scan of the license paper. JPG, PNG, WebP or PDF, up to 6 MB.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-4 border-t pt-5">
+                <div>
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Company figures</h3>
+                  <p className="text-xs text-gray-500 mt-0.5">Type 0 if a figure is zero.</p>
+                </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <Label htmlFor="total_sites">Total number of sites</Label>
-                    <Input id="total_sites" name="total_sites" type="number" min={0} step={1} required />
+                    <Input id="total_sites" name="total_sites" type="number" min={0} step={1} required className="bg-white" />
                   </div>
                   <div>
                     <Label htmlFor="active_sites">Sites with active ads</Label>
-                    <Input id="active_sites" name="active_sites" type="number" min={0} step={1} required />
+                    <Input id="active_sites" name="active_sites" type="number" min={0} step={1} required className="bg-white" />
                   </div>
                   <div>
                     <Label htmlFor="completed_sales">Satisfied homeowners / completed sales</Label>
-                    <Input id="completed_sales" name="completed_sales" type="number" min={0} step={1} required />
+                    <Input id="completed_sales" name="completed_sales" type="number" min={0} step={1} required className="bg-white" />
                   </div>
                   <div>
                     <Label htmlFor="developing_sites">Sites under development</Label>
-                    <Input id="developing_sites" name="developing_sites" type="number" min={0} step={1} required />
+                    <Input id="developing_sites" name="developing_sites" type="number" min={0} step={1} required className="bg-white" />
                   </div>
                 </div>
               </div>

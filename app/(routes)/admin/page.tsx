@@ -72,6 +72,12 @@ export default async function AdminPage() {
                     <p className="text-gray-600">
                       License {acc.license_number || 'not given'} · Certificate {acc.certificate_no || 'not given'} · issued by {acc.certificate_issuer || 'not given'}
                     </p>
+                    <p className="text-gray-600 break-all">
+                      Website{' '}
+                      {acc.website ? (
+                        <a href={acc.website} target="_blank" rel="noreferrer" className="font-medium underline">{acc.website}</a>
+                      ) : 'not given'}
+                    </p>
                     <p className="text-gray-600">
                       Total sites {acc.total_sites} · Sites with active ads {acc.active_sites} · Completed sales {acc.completed_sales} · Under development {acc.developing_sites}
                     </p>

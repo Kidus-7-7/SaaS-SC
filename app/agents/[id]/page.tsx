@@ -1,7 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { BadgeCheck, Mail, Phone } from 'lucide-react';
+import { BadgeCheck, Globe, Mail, Phone } from 'lucide-react';
 import { getAgent } from '@/lib/db';
 import { getSessionUser } from '@/lib/auth';
 import { PropertyCard } from '@/components/property-card';
@@ -58,6 +58,11 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
           <div className="mt-4 flex flex-wrap gap-4 text-sm text-gray-600">
             {agent.email && <a href={`mailto:${agent.email}`} className="flex items-center gap-1 hover:underline"><Mail className="h-4 w-4" />{agent.email}</a>}
             {agent.phone && <a href={`tel:${agent.phone}`} className="flex items-center gap-1 hover:underline"><Phone className="h-4 w-4" />{agent.phone}</a>}
+            {agent.role === 'rs' && agent.website && (
+              <a href={agent.website} target="_blank" rel="noreferrer" className="flex items-center gap-1 hover:underline">
+                <Globe className="h-4 w-4" />{agent.website.replace(/^https?:\/\//, '')}
+              </a>
+            )}
           </div>
         </div>
       </div>
