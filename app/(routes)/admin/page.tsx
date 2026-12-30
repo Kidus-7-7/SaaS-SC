@@ -20,7 +20,12 @@ export default async function AdminPage() {
   }
 
   const data = adminOverview();
-  const pendingAds = data.ads.filter((ad: any) => ad.status === 'pending');
+  // Ad requests waiting for review. An RS booking that is not paid yet also shows here,
+  // so the admin can see it and reject it, but it cannot be approved until the payment is done.
+  const UNPAID_RS_AD = ['pending_payment', 'payment_failed'];
+  const pendingAds = data.ads.filter(
+    (ad: any) => ad.status === 'pending' || (ad.owner_role === 'rs' && UNPAID_RS_AD.includes(ad.status)),
+  );
   const rsAccounts: any[] = data.rsAccounts || [];
   const pendingRs = rsAccounts.filter((acc) => (acc.rs_status || 'pending') === 'pending');
 
