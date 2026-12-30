@@ -29,6 +29,23 @@ export default async function RsEditListingPage({ params }: { params: Promise<{ 
       <p className="text-gray-600 mt-1">
         Change the details of “{property.title}”. The status stays the same.
       </p>
+      {property.status === 'rejected' && (
+        <div
+          className="mt-4 rounded-md border border-red-300 bg-red-50 p-4 text-sm text-red-900"
+          data-testid="listing-reject-notice"
+          role="alert"
+        >
+          <p className="font-semibold">Your listing was not approved</p>
+          {property.reject_reason ? (
+            <p className="mt-1">
+              <span className="font-medium">Reason from the admin:</span> {property.reject_reason}
+            </p>
+          ) : (
+            <p className="mt-1">An admin did not approve this listing.</p>
+          )}
+          <p className="mt-1">Fix the details you need, save, then resubmit the listing for review from your RS dashboard.</p>
+        </div>
+      )}
       <div className="mt-6">
         <ListingEditForm
           id={property.id}

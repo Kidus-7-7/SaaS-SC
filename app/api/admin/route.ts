@@ -34,7 +34,7 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
-    setPropertyStatus(id, approved ? 'available' : 'rejected');
+    setPropertyStatus(id, approved ? 'available' : 'rejected', approved ? null : reason);
     logActivity(user, {
       action: 'update',
       entity: 'property',
@@ -91,7 +91,7 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
-    setRsStatus(id, approved ? 'approved' : 'rejected');
+    setRsStatus(id, approved ? 'approved' : 'rejected', approved ? null : reason);
     logActivity(user, {
       action: 'update',
       entity: 'rs_account',

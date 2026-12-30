@@ -53,6 +53,7 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
 
   const sp = await searchParams;
   const rs = user as typeof user & {
+    rs_reject_reason?: string | null;
     agency?: string | null; bio?: string | null; license_number?: string | null; website?: string | null;
     logo_url?: string | null; cover_url?: string | null;
     certificate_no?: string | null; certificate_issuer?: string | null; certificate_url?: string | null;
@@ -110,11 +111,23 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
               ? 'Your RS account was not approved'
               : 'Your RS account is waiting for admin approval'}
           </p>
-          <p className="mt-1">
-            {user.rs_status === 'rejected'
-              ? 'An admin did not approve your Real Estate (RS) account. Contact support@addisbalebet.com if you have questions.'
-              : 'An admin will check your license papers and your company figures. After the approval you can add listings and book ads. You can fill in your company profile now.'}
-          </p>
+          {user.rs_status === 'rejected' ? (
+            <>
+              {rs.rs_reject_reason && (
+                <p className="mt-1">
+                  <span className="font-medium">Reason from the admin:</span> {rs.rs_reject_reason}
+                </p>
+              )}
+              <p className="mt-1">
+                An admin did not approve your Real Estate (RS) account. You can fix your company profile and contact
+                support@addisbalebet.com if you have questions.
+              </p>
+            </>
+          ) : (
+            <p className="mt-1">
+              An admin will check your license papers and your company figures. After the approval you can add listings and book ads. You can fill in your company profile now.
+            </p>
+          )}
         </div>
       )}
 
@@ -199,6 +212,22 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
                           {badge.text}
                         </span>
                       </div>
+                      {property.status === 'rejected' && (
+                        <div
+                          className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900"
+                          data-testid="rs-listing-reject-reason"
+                          role="alert"
+                        >
+                          <span className="font-semibold">Not approved.</span>{' '}
+                          {property.reject_reason ? (
+                            <>
+                              <span className="font-medium">Reason from the admin:</span> {property.reject_reason}
+                            </>
+                          ) : (
+                            'An admin did not approve this listing.'
+                          )}
+                        </div>
+                      )}
                       <div className="flex flex-wrap gap-2">
                         <Link href={`/dashboard/rs/listings/${property.id}`}>
                           <Button size="sm" variant="outline">Edit details</Button>

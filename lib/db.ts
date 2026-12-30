@@ -295,6 +295,9 @@ function migrate(db: DatabaseSync) {
   // An RS account waits for an admin before it can post ads or book ads.
   if (!userCols.includes('rs_status')) db.exec("ALTER TABLE users ADD COLUMN rs_status TEXT");
   db.exec("UPDATE users SET rs_status = 'pending' WHERE role = 'rs' AND rs_status IS NULL");
+  // The admin's reason when an RS account or a listing is rejected, so the owner can read it.
+  if (!userCols.includes('rs_reject_reason')) db.exec('ALTER TABLE users ADD COLUMN rs_reject_reason TEXT');
+  if (!propertyCols.includes('reject_reason')) db.exec('ALTER TABLE properties ADD COLUMN reject_reason TEXT');
 
   const existing = db.prepare('SELECT COUNT(*) AS n FROM users').get() as Row;
   if (Number(existing.n) === 0) seed(db);
@@ -756,9 +759,15 @@ export function createProperty(input: {
   return getProperty(id);
 }
 
-export function setPropertyStatus(id: string, status: string) {
+export function setPropertyStatus(id: string, status: string, rejectReason?: string | null) {
   const db = getDb();
-  db.prepare("UPDATE properties SET status = ?, updated_at = datetime('now') WHERE id = ?").run(status, id);
+  if (status === 'rejected') {
+    // Keep the admin's reason on the listing; any other status clears it.
+    db.prepare("UPDATE properties SET status = ?, reject_reason = ?, updated_at = datetime('now') WHERE id = ?")
+      .run(status, rejectReason ?? null, id);
+  } else {
+    db.prepare("UPDATE properties SET status = ?, reject_reason = NULL, updated_at = datetime('now') WHERE id = ?").run(status, id);
+  }
   return getProperty(id);
 }
 
@@ -1379,9 +1388,11 @@ export function createUser(input: {
   return findUserById(id);
 }
 
-/** An admin approves or rejects a Real Estate (RS) account. */
-export function setRsStatus(userId: string, status: 'pending' | 'approved' | 'rejected') {
-  getDb().prepare('UPDATE users SET rs_status = ? WHERE id = ?').run(status, userId);
+/** An admin approves or rejects a Real Estate (RS) account. A rejection keeps the admin's reason. */
+export function setRsStatus(userId: string, status: 'pending' | 'approved' | 'rejected', rejectReason?: string | null) {
+  getDb()
+    .prepare('UPDATE users SET rs_status = ?, rs_reject_reason = ? WHERE id = ?')
+    .run(status, status === 'rejected' ? rejectReason ?? null : null, userId);
 }
 
 export function updateUserPhone(userId: string, phone: string) {
