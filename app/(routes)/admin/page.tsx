@@ -139,18 +139,26 @@ export default async function AdminPage() {
           <p className="text-gray-600 text-sm">No ad request is waiting.</p>
         ) : (
           <div className="space-y-3">
-            {pendingAds.map((ad: any) => (
-              <div key={ad.id} className="rounded-lg border p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div>
-                  <p className="font-medium">{ad.advertiser} — {ad.title}</p>
-                  <p className="text-sm text-gray-600">{adTypeLabel(ad.ad_type)} · {ad.slot} · {formatCurrency(ad.price)} suggested</p>
+            {pendingAds.map((ad: any) => {
+              const needsPayment = ad.owner_role === 'rs' && Number(ad.paid_count || 0) === 0;
+              return (
+                <div key={ad.id} className="rounded-lg border p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div>
+                    <p className="font-medium">{ad.advertiser} — {ad.title}</p>
+                    <p className="text-sm text-gray-600">{adTypeLabel(ad.ad_type)} · {ad.slot} · {formatCurrency(ad.price)} / month</p>
+                    {ad.owner_role === 'rs' && (
+                      <p className={`text-xs mt-1 font-medium ${needsPayment ? 'text-amber-700' : 'text-green-700'}`}>
+                        {needsPayment ? 'Not paid yet — the RS must pay before this ad can go live.' : 'Paid by the RS account.'}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    {!needsPayment && <AdminActions id={ad.id} action="approve_ad" label="Approve" variant="default" />}
+                    <AdminActions id={ad.id} action="reject_ad" label="Reject" variant="destructive" />
+                  </div>
                 </div>
-                <div className="flex gap-2">
-                  <AdminActions id={ad.id} action="approve_ad" label="Approve" variant="default" />
-                  <AdminActions id={ad.id} action="reject_ad" label="Reject" variant="destructive" />
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

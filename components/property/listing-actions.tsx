@@ -4,7 +4,16 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 
-export function ListingActions({ propertyId, status }: { propertyId: string; status: string }) {
+export function ListingActions({
+  propertyId,
+  status,
+  canPublish = true,
+}: {
+  propertyId: string;
+  status: string;
+  /** Only an admin may set a listing live. RS accounts edit the listing and wait for admin review. */
+  canPublish?: boolean;
+}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
 
@@ -29,8 +38,11 @@ export function ListingActions({ propertyId, status }: { propertyId: string; sta
 
   return (
     <div className="flex flex-wrap gap-2">
-      {status !== 'available' && (
+      {canPublish && status !== 'available' && (
         <Button size="sm" variant="outline" disabled={busy} onClick={() => update('available')}>Publish</Button>
+      )}
+      {!canPublish && status === 'rejected' && (
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => update('pending')}>Resubmit for review</Button>
       )}
       {status === 'available' && (
         <>

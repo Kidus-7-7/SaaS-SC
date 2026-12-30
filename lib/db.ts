@@ -693,7 +693,7 @@ export function areaStats(subCity?: string | null): AreaStats {
 export function getProperty(id: string, opts: { track?: boolean; viewerId?: string | null } = {}): (DbProperty & { views: number }) | null {
   const db = getDb();
   const row = db.prepare(`
-    SELECT p.*, u.full_name AS agent_name, u.avatar_url AS agent_avatar, u.phone AS agent_phone,
+    SELECT p.*, u.full_name AS agent_name, u.avatar_url AS agent_avatar, u.logo_url AS agent_logo, u.phone AS agent_phone,
            u.email AS agent_email, u.agency AS agent_agency, u.license_number AS agent_license,
            u.bio AS agent_bio, u.id AS agent_user_id, u.role AS agent_role
     FROM properties p LEFT JOIN users u ON u.id = p.agent_id
@@ -959,7 +959,17 @@ export function listAds(slot?: string) {
 }
 
 export function listAllAds() {
-  return getDb().prepare('SELECT * FROM ads ORDER BY created_at DESC').all() as Row[];
+  return getDb().prepare(`
+    SELECT a.*,
+      (SELECT COUNT(*) FROM payments p WHERE p.ad_id = a.id AND p.status = 'completed') AS paid_count,
+      (SELECT role FROM users u WHERE u.id = a.user_id) AS owner_role
+    FROM ads a ORDER BY a.created_at DESC`).all() as Row[];
+}
+
+/** True when a paid Chapa payment is recorded for this ad. */
+export function adHasCompletedPayment(adId: string) {
+  const row = getDb().prepare("SELECT COUNT(*) AS n FROM payments WHERE ad_id = ? AND status = 'completed'").get(adId) as Row;
+  return Number(row.n) > 0;
 }
 
 export function createAd(input: {

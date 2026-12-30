@@ -5,10 +5,21 @@ import { getProperty, setPropertyStatus, deleteProperty, toggleSaved, updateProp
 const PROPERTY_TYPES = ['apartment', 'house', 'villa', 'commercial', 'land'];
 const LISTING_TYPES = ['sale', 'rent'];
 
+const HIDDEN_STATUS = ['pending', 'rejected'];
+
+/** A listing waiting for review, or not approved, is visible only to its owner and an admin. */
+function canSeeHidden(user: { id: string; role: string } | null, property: Record<string, any>) {
+  return Boolean(user && (user.role === 'admin' || user.id === property.owner_id || user.id === property.agent_id));
+}
+
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const property = getProperty(id);
   if (!property) return NextResponse.json({ error: 'Property not found.' }, { status: 404 });
+  if (HIDDEN_STATUS.includes(String(property.status))) {
+    const user = await getSessionUser();
+    if (!canSeeHidden(user, property)) return NextResponse.json({ error: 'Property not found.' }, { status: 404 });
+  }
   return NextResponse.json(property);
 }
 
@@ -87,6 +98,24 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const status = String(body.status || '');
   if (!['available', 'sold', 'rented', 'pending'].includes(status)) {
     return NextResponse.json({ error: 'Unknown status.' }, { status: 400 });
+  }
+  // Only an admin can put a listing live. An owner may mark a live listing sold or rented,
+  // and may send a rejected listing back for review, but never publish it alone.
+  if (!isAdmin) {
+    const ownerMaySet =
+      (property.status === 'available' && (status === 'sold' || status === 'rented')) ||
+      (property.status === 'rejected' && status === 'pending');
+    if (!ownerMaySet) {
+      return NextResponse.json(
+        {
+          error:
+            status === 'available'
+              ? 'Only an admin can publish a listing. Save your changes and wait for admin review.'
+              : 'You cannot set this listing to that status.',
+        },
+        { status: 403 },
+      );
+    }
   }
   return NextResponse.json({ property: setPropertyStatus(id, status) });
 }

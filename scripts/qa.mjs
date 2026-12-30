@@ -628,9 +628,20 @@ async function main() {
       expect(res.status === 200, `returned ${res.status}`);
       createdId = res.json?.property?.id;
       expect(createdId, 'no listing id came back');
-      const detail = await visit(`/properties/${createdId}`);
-      pageIsHealthy(detail, 'new listing detail');
+      const detail = await visit(`/properties/${createdId}`, { jar: jars.admin });
+      pageIsHealthy(detail, 'new listing detail for the admin');
       return `new listing ${createdId}`;
+    });
+
+    await check('A pending listing is hidden from visitors', async () => {
+      expect(createdId, 'the listing was not created');
+      const page = await visit(`/properties/${createdId}`);
+      expect(page.status === 404, `the pending listing page returned ${page.status}`);
+      const api = await visit(`/api/properties/${createdId}`);
+      expect(api.status === 404, `the pending listing API returned ${api.status}`);
+      const del = await visit('/api/inquiries', jsonPost({ property_id: createdId, name: 'QA', email: 'qa@example.com', message: 'Should not pass' }));
+      expect(del.status === 404, `a message about the pending listing returned ${del.status}`);
+      return '404 for page, API and messages';
     });
 
     await check('Admin can delete the test listing', async () => {

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import Image from 'next/image';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,17 +14,49 @@ export function RsAdBookingForm({ advertiser, paymentReady }: { advertiser: stri
   const [adType, setAdType] = useState('banner');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [imageUrl, setImageUrl] = useState('');
+  const [imageBusy, setImageBusy] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
   const price = adSlotPrice(slot);
+
+  const uploadImage = async (file: File | undefined) => {
+    if (!file) return;
+    setImageError(null);
+    if (file.size > 4 * 1024 * 1024) {
+      setImageError('The picture is too big. Keep it under 4 MB.');
+      return;
+    }
+    setImageBusy(true);
+    const form = new FormData();
+    form.set('file', file);
+    const res = await fetch('/api/rs/ads/image', { method: 'POST', body: form });
+    const json = await res.json().catch(() => ({}));
+    setImageBusy(false);
+    if (!res.ok) {
+      setImageError(json.error || 'Could not upload the picture.');
+      return;
+    }
+    setImageUrl(json.url);
+  };
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setLoading(true);
     setError(null);
+    if (imageBusy) {
+      setError('Wait for the picture to finish uploading.');
+      return;
+    }
+    if (adType === 'banner' && !imageUrl) {
+      setError('Add a picture for a banner image ad.');
+      return;
+    }
+    setLoading(true);
     const raw = Object.fromEntries(new FormData(e.currentTarget).entries());
     const res = await fetch('/api/rs/ads', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...raw, slot, ad_type: adType }),
+      body: JSON.stringify({ ...raw, slot, ad_type: adType, image_url: imageUrl }),
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -105,9 +138,42 @@ export function RsAdBookingForm({ advertiser, paymentReady }: { advertiser: stri
           <Input id="rs_ad_link" name="link_url" placeholder="https://..." />
         </div>
         <div>
-          <Label htmlFor="rs_ad_image">Image link {adType === 'banner' ? '' : '(optional)'}</Label>
-          <Input id="rs_ad_image" name="image_url" required={adType === 'banner'} placeholder="https://images.unsplash.com/..." />
-          {adType === 'banner' && <p className="mt-1 text-xs text-gray-600">A banner image ad needs a picture link.</p>}
+          <Label htmlFor="rs_ad_image">Ad picture {adType === 'banner' ? '' : '(optional)'}</Label>
+          <Input
+            ref={imageInput}
+            id="rs_ad_image"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            disabled={imageBusy}
+            onChange={(event) => {
+              uploadImage(event.target.files?.[0]);
+            }}
+            className="bg-white"
+          />
+          {imageBusy && <p className="mt-1 text-xs text-gray-600">Uploading the picture...</p>}
+          {imageUrl && (
+            <div className="mt-2 flex items-center gap-3">
+              <div className="relative h-16 w-28 overflow-hidden rounded-md border bg-gray-100">
+                <Image src={imageUrl} alt="Ad picture" fill className="object-cover" />
+              </div>
+              <button
+                type="button"
+                className="text-xs text-gray-600 underline"
+                onClick={() => {
+                  setImageUrl('');
+                  if (imageInput.current) imageInput.current.value = '';
+                }}
+              >
+                Remove picture
+              </button>
+            </div>
+          )}
+          {imageError && <p className="mt-1 text-xs text-red-600">{imageError}</p>}
+          <p className="mt-1 text-xs text-gray-600">
+            {adType === 'banner'
+              ? 'A banner image ad needs a picture. JPG, PNG or WebP, up to 4 MB.'
+              : 'JPG, PNG or WebP, up to 4 MB. You can add a picture or leave it empty.'}
+          </p>
         </div>
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}

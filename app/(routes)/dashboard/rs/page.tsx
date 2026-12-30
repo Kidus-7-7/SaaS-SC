@@ -203,7 +203,7 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
                         <Link href={`/dashboard/rs/listings/${property.id}`}>
                           <Button size="sm" variant="outline">Edit details</Button>
                         </Link>
-                        <ListingActions propertyId={property.id} status={property.status} />
+                        <ListingActions propertyId={property.id} status={property.status} canPublish={false} />
                       </div>
                     </div>
                   );

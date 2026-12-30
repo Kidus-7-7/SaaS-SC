@@ -36,7 +36,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Choose where the ad should show.' }, { status: 400 });
   }
   if (adType === 'banner' && !imageUrl) {
-    return NextResponse.json({ error: 'A banner image ad needs an image link.' }, { status: 400 });
+    return NextResponse.json({ error: 'A banner image ad needs a picture. Upload one in the ad form.' }, { status: 400 });
+  }
+  if (imageUrl && !/^(\/uploads\/|https?:\/\/)/i.test(imageUrl)) {
+    return NextResponse.json({ error: 'The ad picture must be an uploaded picture or a full https image link.' }, { status: 400 });
   }
   if (!chapaConfigured()) {
     return NextResponse.json(

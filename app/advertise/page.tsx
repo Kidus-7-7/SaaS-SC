@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { getSessionUser, canPublishAds } from '@/lib/auth';
 import { listAllAds, stats } from '@/lib/db';
 import { AdRequestForm } from '@/components/advertise/ad-request-form';
+import { Button } from '@/components/ui/button';
 import { AD_SLOTS } from '@/lib/utils/ads';
 
 const slots = AD_SLOTS.map((slot) => ({ name: slot.label, price: slot.price, detail: slot.detail }));
@@ -49,17 +50,33 @@ export default async function AdvertisePage() {
       <div className="mt-10 grid grid-cols-1 lg:grid-cols-2 gap-8">
         <div>
           <h2 className="text-xl font-semibold mb-3">Book a slot</h2>
-          {user?.role === 'rs' && (
-            <p className="text-sm text-gray-600 mb-3">
-              Real Estate (RS) accounts: book and pay right away from your{' '}
-              <Link href="/dashboard/rs" className="font-medium underline">RS dashboard</Link>.
-            </p>
+          {user?.role === 'rs' ? (
+            <div className="rounded-lg border p-5 text-sm text-gray-700 space-y-2">
+              {user.rs_status === 'approved' ? (
+                <>
+                  <p className="font-medium text-gray-900">Book and pay from your RS dashboard</p>
+                  <p>
+                    Real Estate (RS) accounts book a slot, pay for it, and then it goes to admin review. A slot goes live
+                    only after the payment.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="font-medium text-gray-900">Your RS account is waiting for admin approval</p>
+                  <p>You can book and pay for an ad in your RS dashboard after an admin approves your account.</p>
+                </>
+              )}
+              <Link href="/dashboard/rs" className="inline-block">
+                <Button>Open my RS dashboard</Button>
+              </Link>
+            </div>
+          ) : (
+            <AdRequestForm
+              loggedIn={Boolean(user)}
+              allowed={canPublishAds(user)}
+              rsPending={false}
+            />
           )}
-          <AdRequestForm
-            loggedIn={Boolean(user)}
-            allowed={canPublishAds(user)}
-            rsPending={user?.role === 'rs' && user.rs_status !== 'approved'}
-          />
           <div className="mt-6 rounded-lg border p-5">
             <h3 className="font-semibold">Current sponsors</h3>
             <div className="mt-3 space-y-3">

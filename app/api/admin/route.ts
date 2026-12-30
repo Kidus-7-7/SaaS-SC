@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { setPropertyStatus, setAdStatus, getProperty, getAd, adminOverview, deleteProperty, findUserById, setRsStatus, deleteRsAccount } from '@/lib/db';
+import { setPropertyStatus, setAdStatus, getProperty, getAd, adHasCompletedPayment, adminOverview, deleteProperty, findUserById, setRsStatus, deleteRsAccount } from '@/lib/db';
 import { adSlotLabel } from '@/lib/utils/ads';
 import { alertMatchingSearches } from '@/lib/alerts';
 import { notifyUser } from '@/lib/notify';
@@ -78,9 +78,21 @@ export async function POST(request: Request) {
 
   if (action === 'approve_ad' || action === 'reject_ad') {
     const approved = action === 'approve_ad';
+    const ad = getAd(id);
+    // An ad booked by an RS account goes live only after its payment is complete.
+    if (approved && ad) {
+      const owner = ad.user_id ? findUserById(String(ad.user_id)) : null;
+      const unpaidRsAd = owner?.role === 'rs' && !adHasCompletedPayment(id);
+      const unpaidStatus = ad.status === 'pending_payment' || ad.status === 'payment_failed';
+      if (unpaidRsAd || unpaidStatus) {
+        return NextResponse.json(
+          { error: 'This ad has not been paid yet. The RS account must pay for it from the RS dashboard before the ad can go live.' },
+          { status: 400 },
+        );
+      }
+    }
     setAdStatus(id, approved ? 'active' : 'rejected');
     // Tell the RS account that booked the ad.
-    const ad = getAd(id);
     if (ad?.user_id) {
       void notifyUser(String(ad.user_id), {
         kind: 'ad_status',

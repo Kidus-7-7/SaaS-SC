@@ -6,14 +6,16 @@ import { AD_TYPE_VALUES, AD_SLOT_VALUES, adSlotPrice } from '@/lib/utils/ads';
 export async function POST(request: Request) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: 'Log in to book an ad.' }, { status: 401 });
-  if (!canPublishAds(user)) {
-    const waiting = user.role === 'rs';
+  // Real Estate (RS) accounts book and pay from the RS dashboard, so no RS ad skips payment.
+  if (user.role === 'rs') {
     return NextResponse.json(
-      {
-        error: waiting
-          ? 'Your Real Estate (RS) account is waiting for admin approval. You can book ads after an admin approves it.'
-          : 'Only approved Real Estate (RS) company accounts and admins can book ads. Sign up as a Real Estate company to book a slot.',
-      },
+      { error: 'Real Estate (RS) accounts book and pay for an ad from the RS dashboard. Open your RS dashboard to book and pay.' },
+      { status: 403 },
+    );
+  }
+  if (!canPublishAds(user)) {
+    return NextResponse.json(
+      { error: 'Only Real Estate (RS) company accounts and admins can book ads. Sign up as a Real Estate company to book a slot.' },
       { status: 403 },
     );
   }

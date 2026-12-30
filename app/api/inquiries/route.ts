@@ -10,6 +10,10 @@ export async function POST(request: Request) {
     const propertyId = String(body.property_id || '');
     const property = getProperty(propertyId);
     if (!property) return NextResponse.json({ error: 'Property not found.' }, { status: 404 });
+    // No messages about a listing that is not live yet.
+    if (property.status === 'pending' || property.status === 'rejected') {
+      return NextResponse.json({ error: 'Property not found.' }, { status: 404 });
+    }
 
     const name = String(body.name || user?.full_name || '').trim();
     const email = String(body.email || user?.email || '').trim();

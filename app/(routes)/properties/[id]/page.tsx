@@ -25,6 +25,10 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
   const user = await getSessionUser();
   const property = getProperty(id, { track: true, viewerId: user?.id ?? null });
   if (!property) notFound();
+  // A listing waiting for review, or not approved, stays hidden from buyers.
+  const ownerView = Boolean(user && (user.role === 'admin' || user.id === property.owner_id || user.id === property.agent_id));
+  const hiddenStatus = property.status === 'pending' || property.status === 'rejected';
+  if (hiddenStatus && !ownerView) notFound();
 
   const similar = listProperties({ subCity: property.sub_city, limit: 4 })
     .filter((p: any) => p.id !== property.id)
@@ -53,6 +57,14 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
       <Link href={`/properties/list/${property.listing_type === 'rent' ? 'rent' : 'buy'}`} className="text-sm text-gray-600 hover:underline">
         ← Back to listings
       </Link>
+
+      {hiddenStatus && (
+        <div className={`mt-4 rounded-md border p-4 text-sm ${property.status === 'rejected' ? 'border-red-200 bg-red-50 text-red-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
+          {property.status === 'pending'
+            ? 'This listing is waiting for admin review. Only you and the admin can see this page. It appears to buyers after an admin approves it.'
+            : 'An admin did not approve this listing. Only you and the admin can see this page. Edit the details, then resubmit it for review from your dashboard.'}
+        </div>
+      )}
 
       <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -238,15 +250,32 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
             <h2 className="font-semibold mb-1">{property.agent_role === 'rs' ? 'Real Estate company' : 'Listing agent'}</h2>
             {property.agent_name ? (
               <div className="flex items-center gap-3 mt-3">
-                {property.agent_avatar ? (
-                  <div className="relative h-12 w-12 rounded-full overflow-hidden bg-gray-100">
-                    <Image src={property.agent_avatar} alt={property.agent_name} fill unoptimized={isRemoteImage(property.agent_avatar)} className="object-cover" />
-                  </div>
-                ) : (
-                  <div className="h-12 w-12 rounded-full bg-gray-200 flex items-center justify-center font-semibold">
-                    {String(property.agent_name).charAt(0)}
-                  </div>
-                )}
+                {(() => {
+                  const isRs = property.agent_role === 'rs';
+                  const brand = isRs ? property.agent_logo || property.agent_avatar : property.agent_avatar;
+                  if (!brand) {
+                    return (
+                      <div className="h-12 w-12 rounded-full bg-gray-200 flex items-center justify-center font-semibold">
+                        {String(property.agent_name).charAt(0)}
+                      </div>
+                    );
+                  }
+                  return (
+                    <div
+                      className={`relative h-12 w-12 overflow-hidden shrink-0 ${
+                        isRs ? 'rounded-xl border bg-white' : 'rounded-full bg-gray-100'
+                      }`}
+                    >
+                      <Image
+                        src={brand}
+                        alt={property.agent_name}
+                        fill
+                        unoptimized={isRemoteImage(brand)}
+                        className={isRs ? 'object-contain p-1.5' : 'object-cover'}
+                      />
+                    </div>
+                  );
+                })()}
                 <div>
                   <Link href={`/agents/${property.agent_id}`} className="font-medium hover:underline">{property.agent_name}</Link>
                   <p className="text-sm text-gray-600">{property.agent_agency}</p>
