@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSessionUser, canPublishAds } from '@/lib/auth';
 import { createAd } from '@/lib/db';
 import { AD_TYPE_VALUES, AD_SLOT_VALUES, adSlotPrice } from '@/lib/utils/ads';
+import { logActivity } from '@/lib/activity';
 
 export async function POST(request: Request) {
   const user = await getSessionUser();
@@ -37,7 +38,7 @@ export async function POST(request: Request) {
 
   const slot = AD_SLOT_VALUES.includes(String(body.slot)) ? String(body.slot) : 'sidebar';
 
-  createAd({
+  const adId = createAd({
     advertiser,
     title,
     body: String(body.body || ''),
@@ -50,5 +51,12 @@ export async function POST(request: Request) {
     userId: user.id,
   });
 
+  logActivity(user, {
+    action: 'create',
+    entity: 'ad',
+    entityId: adId,
+    summary: `Created the ad request "${title}" for ${advertiser}`,
+    detail: `${adType} in the ${slot} spot.`,
+  });
   return NextResponse.json({ ok: true });
 }

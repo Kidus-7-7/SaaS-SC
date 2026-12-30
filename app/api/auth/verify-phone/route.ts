@@ -4,6 +4,7 @@ import {
 } from '@/lib/db';
 import { createToken, hashEmailCode, sessionCookie } from '@/lib/auth';
 import { normalizePhone } from '@/lib/utils/phone';
+import { logActivityFor } from '@/lib/activity';
 
 const MAX_TRIES = 5;
 
@@ -39,6 +40,12 @@ export async function POST(request: Request) {
 
     markPhoneVerified(user.id);
     clearPhoneCode(phone);
+    logActivityFor(user.id, {
+      action: 'update',
+      entity: user.role === 'rs' ? 'rs_account' : 'user',
+      entityId: user.id,
+      summary: `${user.agency || user.full_name} confirmed the code and opened the account`,
+    });
 
     const safe = findUserById(user.id);
     const response = NextResponse.json({ user: safe });

@@ -7,6 +7,7 @@ import {
   setSavedSearchAlerts,
   type SavedSearchFilters,
 } from '@/lib/db';
+import { logActivity } from '@/lib/activity';
 
 const TEXT_KEYS = ['listing_type', 'sub_city', 'property_type', 'q'] as const;
 const NUMBER_KEYS = ['min_price', 'max_price', 'bedrooms', 'bathrooms', 'min_lat', 'max_lat', 'min_lng', 'max_lng', 'near_lat', 'near_lng', 'radius_km'] as const;
@@ -59,6 +60,7 @@ export async function POST(request: Request) {
 
   const name = String(body.name || '').trim() || nameFor(filters);
   const search = createSavedSearch(user.id, name, filters);
+  logActivity(user, { action: 'create', entity: 'saved_search', entityId: (search as any)?.id, summary: `Saved the search "${name}"` });
   return NextResponse.json({ search }, { status: 201 });
 }
 
@@ -71,6 +73,7 @@ export async function PATCH(request: Request) {
   if (!id) return NextResponse.json({ error: 'Missing search id.' }, { status: 400 });
   const ok = setSavedSearchAlerts(user.id, id, Boolean(body.alerts_on));
   if (!ok) return NextResponse.json({ error: 'Search not found.' }, { status: 404 });
+  logActivity(user, { action: 'update', entity: 'saved_search', entityId: id, summary: `Turned saved-search alerts ${body.alerts_on ? 'on' : 'off'}` });
   return NextResponse.json({ ok: true });
 }
 
@@ -82,5 +85,6 @@ export async function DELETE(request: Request) {
   if (!id) return NextResponse.json({ error: 'Missing search id.' }, { status: 400 });
   const ok = deleteSavedSearch(user.id, id);
   if (!ok) return NextResponse.json({ error: 'Search not found.' }, { status: 404 });
+  logActivity(user, { action: 'delete', entity: 'saved_search', entityId: id, summary: 'Deleted a saved search' });
   return NextResponse.json({ ok: true });
 }

@@ -242,6 +242,23 @@ function migrate(db: DatabaseSync) {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       UNIQUE (agent_id, user_id)
     );
+
+    -- One log table for the admin logs box: kind 'system' = CRUD activity, kind 'server' = server events.
+    CREATE TABLE IF NOT EXISTS activity_logs (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL DEFAULT 'system',
+      level TEXT NOT NULL DEFAULT 'info',
+      actor_id TEXT,
+      actor_name TEXT,
+      actor_role TEXT,
+      action TEXT NOT NULL,
+      entity TEXT,
+      entity_id TEXT,
+      summary TEXT NOT NULL,
+      detail TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_activity_logs_kind_created ON activity_logs (kind, created_at);
   `);
 
   // Added for Chapa payments: plan bought and the provider reference after verification.
@@ -1158,6 +1175,39 @@ export function adminOverview() {
     ads: listAllAds(),
     rsAccounts,
   };
+}
+
+/** Add one entry to the activity log: the System log (CRUD activity) or the Server log. */
+export function addLog(input: {
+  kind: 'system' | 'server';
+  level?: 'info' | 'warn' | 'error';
+  actorId?: string | null;
+  actorName?: string | null;
+  actorRole?: string | null;
+  action: string;
+  entity?: string | null;
+  entityId?: string | null;
+  summary: string;
+  detail?: string | null;
+}) {
+  try {
+    getDb().prepare(`INSERT INTO activity_logs (id, kind, level, actor_id, actor_name, actor_role, action, entity, entity_id, summary, detail)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(
+      randomUUID(), input.kind, input.level || 'info', input.actorId ?? null, input.actorName ?? null,
+      input.actorRole ?? null, input.action, input.entity ?? null, input.entityId ?? null,
+      String(input.summary).slice(0, 300), input.detail ? String(input.detail).slice(0, 1000) : null,
+    );
+  } catch {
+    // A log entry must never break the action it records.
+  }
+}
+
+/** Latest log entries of one kind, newest first. */
+export function listLogs(kind: 'system' | 'server', limit = 50) {
+  const safeLimit = Math.min(Math.max(Math.trunc(limit), 1), 200);
+  return getDb()
+    .prepare('SELECT * FROM activity_logs WHERE kind = ? ORDER BY created_at DESC, rowid DESC LIMIT ?')
+    .all(kind, safeLimit) as Row[];
 }
 
 export function deleteProperty(id: string) {

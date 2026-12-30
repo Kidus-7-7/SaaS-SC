@@ -6,6 +6,7 @@ import { sendEmail } from '@/lib/email';
 import { smsConfigured } from '@/lib/sms';
 import { saveUpload } from '@/lib/uploads';
 import { normalizeWebsite } from '@/lib/utils/website';
+import { logActivityFor, logServer } from '@/lib/activity';
 
 const CERT_EXTS = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
 const MAX_CERT_BYTES = 6 * 1024 * 1024;
@@ -181,6 +182,7 @@ export async function POST(request: Request) {
       // No text message key on this server: send the same code to the email address.
       const mailed = await sendEmail(mail);
       if (!mailed.ok) {
+        logServer({ level: 'error', action: 'email', summary: 'Could not send the sign-up code by email', detail: mailed.reason || null });
         if (!existing) deleteUser(userId);
         return NextResponse.json(
           { error: `We could not send a code by email. ${mailed.reason || ''}`.trim() },
@@ -194,6 +196,13 @@ export async function POST(request: Request) {
       await sendEmail(mail).catch(() => null);
     }
 
+    logActivityFor(userId, {
+      action: existing ? 'update' : 'create',
+      entity: wantsRs ? 'rs_account' : 'user',
+      entityId: userId,
+      summary: wantsRs ? `New RS account registration: ${rs?.agency || fullName}` : `New account sign-up: ${fullName}`,
+      detail: `Code sent by ${delivery}.`,
+    });
     return NextResponse.json({ verification_required: true, via: 'phone', delivery, phone, email });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Sign up failed.' }, { status: 500 });

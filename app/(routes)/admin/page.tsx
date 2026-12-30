@@ -1,10 +1,61 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionUser } from '@/lib/auth';
-import { adminOverview } from '@/lib/db';
+import { adminOverview, listLogs } from '@/lib/db';
+import { logActivity } from '@/lib/activity';
 import { AdminActions } from '@/components/admin/admin-actions';
+import { AdminSection } from '@/components/admin/admin-section';
+import { RsReviewEmail } from '@/components/admin/rs-review-email';
+import { RsDeleteAccount } from '@/components/admin/rs-delete';
 import { formatCurrency } from '@/lib/utils/format';
 import { adTypeLabel } from '@/lib/utils/ads';
+
+const SYSTEM_ACTION_STYLE: Record<string, string> = {
+  create: 'border-green-200 bg-green-50 text-green-700',
+  read: 'border-blue-200 bg-blue-50 text-blue-700',
+  update: 'border-amber-200 bg-amber-50 text-amber-700',
+  delete: 'border-red-200 bg-red-50 text-red-700',
+  email: 'border-purple-200 bg-purple-50 text-purple-700',
+  login: 'border-gray-200 bg-gray-50 text-gray-700',
+  logout: 'border-gray-200 bg-gray-50 text-gray-700',
+};
+
+const SERVER_LEVEL_STYLE: Record<string, string> = {
+  info: 'border-gray-200 bg-gray-50 text-gray-700',
+  warn: 'border-amber-200 bg-amber-50 text-amber-700',
+  error: 'border-red-200 bg-red-50 text-red-700',
+};
+
+function LogList({ entries, empty, server }: { entries: any[]; empty: string; server?: boolean }) {
+  if (entries.length === 0) return <p className="text-gray-600 text-sm">{empty}</p>;
+  return (
+    <ol className="max-h-96 space-y-2 overflow-auto pr-1">
+      {entries.map((entry) => {
+        const style = server
+          ? SERVER_LEVEL_STYLE[entry.level] || SERVER_LEVEL_STYLE.info
+          : SYSTEM_ACTION_STYLE[entry.action] || 'border-gray-200 bg-gray-50 text-gray-700';
+        return (
+          <li key={entry.id} className="rounded-md border bg-gray-50 p-2 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-xs text-gray-500">{entry.created_at} UTC</span>
+              <span className={`rounded-full border px-1.5 py-0.5 text-[11px] font-medium uppercase ${style}`}>
+                {server ? entry.level : entry.action}
+              </span>
+              <span className="font-medium">{entry.summary}</span>
+            </div>
+            {(entry.actor_name || entry.entity) && (
+              <p className="mt-0.5 text-xs text-gray-600">
+                {entry.actor_name ? `${entry.actor_name}${entry.actor_role ? ` (${entry.actor_role})` : ''}` : 'Server'}
+                {entry.entity ? ` · ${entry.entity}` : ''}
+              </p>
+            )}
+            {entry.detail && <p className="mt-0.5 break-words text-xs text-gray-600">{entry.detail}</p>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 export default async function AdminPage() {
   const user = await getSessionUser();
@@ -28,9 +79,13 @@ export default async function AdminPage() {
   );
   const rsAccounts: any[] = data.rsAccounts || [];
   const pendingRs = rsAccounts.filter((acc) => (acc.rs_status || 'pending') === 'pending');
+  const serverLogs = listLogs('server', 50);
+  const systemLogs = listLogs('system', 50);
+
+  logActivity(user, { action: 'read', entity: 'admin_panel', summary: 'Opened the admin panel' });
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div>
         <h1 className="text-3xl font-bold">Platform admin</h1>
         <p className="text-gray-600 mt-1">Review listings and ads, and follow revenue.</p>
@@ -51,14 +106,18 @@ export default async function AdminPage() {
         ))}
       </div>
 
-      <section>
-        <h2 className="text-xl font-bold mb-3">Real Estate (RS) accounts ({pendingRs.length} waiting for approval)</h2>
+      <AdminSection
+        title="Real Estate (RS) accounts"
+        badge={`${pendingRs.length} waiting for approval`}
+        defaultOpen
+      >
         {rsAccounts.length === 0 ? (
           <p className="text-gray-600 text-sm">No Real Estate (RS) account yet.</p>
         ) : (
           <div className="space-y-3">
             {rsAccounts.map((acc: any) => {
               const status = acc.rs_status || 'pending';
+              const company = acc.agency || acc.full_name;
               const badge =
                 status === 'approved'
                   ? 'border-green-200 bg-green-50 text-green-700'
@@ -69,7 +128,7 @@ export default async function AdminPage() {
                 <div key={acc.id} className="rounded-lg border p-4 flex flex-col lg:flex-row lg:items-start justify-between gap-4">
                   <div className="text-sm space-y-1 min-w-0">
                     <p className="font-medium text-base">
-                      {acc.agency || acc.full_name}{' '}
+                      {company}{' '}
                       <span className={`rounded-full border px-2 py-0.5 text-xs font-medium capitalize ${badge}`}>{status}</span>
                     </p>
                     <p className="text-gray-600">{acc.full_name} · {acc.email} · {acc.phone || 'no phone'}</p>
@@ -92,30 +151,26 @@ export default async function AdminPage() {
                       </a>
                     )}
                   </div>
-                  <div className="flex flex-wrap gap-2 shrink-0">
-                    {status !== 'approved' && (
-                      <>
-                        <AdminActions id={acc.id} action="approve_rs" label="Approve" variant="default" />
-                        <AdminActions id={acc.id} action="reject_rs" label="Reject" variant="destructive" />
-                      </>
-                    )}
-                    <AdminActions
-                      id={acc.id}
-                      action="delete_rs"
-                      label="Delete"
-                      variant="outline"
-                      confirmText={`Delete the company account "${acc.agency || acc.full_name}" and all of its listings? This cannot be undone.`}
-                    />
+                  <div className="flex flex-col gap-2 shrink-0 lg:max-w-xs w-full lg:w-auto">
+                    <div className="flex flex-wrap gap-2">
+                      {status !== 'approved' && (
+                        <>
+                          <AdminActions id={acc.id} action="approve_rs" label="Approve" variant="default" />
+                          <AdminActions id={acc.id} action="reject_rs" label="Reject" variant="destructive" />
+                        </>
+                      )}
+                      <RsDeleteAccount id={acc.id} company={company} approved={status === 'approved'} />
+                    </div>
+                    <RsReviewEmail id={acc.id} company={company} email={acc.email} />
                   </div>
                 </div>
               );
             })}
           </div>
         )}
-      </section>
+      </AdminSection>
 
-      <section>
-        <h2 className="text-xl font-bold mb-3">Listings waiting for review ({data.pending.length})</h2>
+      <AdminSection title="Listings waiting for review" badge={data.pending.length} defaultOpen={data.pending.length > 0}>
         {data.pending.length === 0 ? (
           <p className="text-gray-600 text-sm">Nothing is waiting.</p>
         ) : (
@@ -136,10 +191,9 @@ export default async function AdminPage() {
             ))}
           </div>
         )}
-      </section>
+      </AdminSection>
 
-      <section>
-        <h2 className="text-xl font-bold mb-3">Ad requests ({pendingAds.length})</h2>
+      <AdminSection title="Ad requests" badge={pendingAds.length} defaultOpen={pendingAds.length > 0}>
         {pendingAds.length === 0 ? (
           <p className="text-gray-600 text-sm">No ad request is waiting.</p>
         ) : (
@@ -166,10 +220,9 @@ export default async function AdminPage() {
             })}
           </div>
         )}
-      </section>
+      </AdminSection>
 
-      <section>
-        <h2 className="text-xl font-bold mb-3">Users</h2>
+      <AdminSection title="Users" badge={data.users.length} defaultOpen={false}>
         <div className="overflow-x-auto rounded-lg border">
           <table className="w-full text-sm">
             <thead className="bg-gray-50 text-left">
@@ -192,10 +245,9 @@ export default async function AdminPage() {
             </tbody>
           </table>
         </div>
-      </section>
+      </AdminSection>
 
-      <section>
-        <h2 className="text-xl font-bold mb-3">All ad campaigns</h2>
+      <AdminSection title="All ad campaigns" badge={data.ads.length} defaultOpen={false}>
         <div className="space-y-2">
           {data.ads.map((ad: any) => (
             <div key={ad.id} className="rounded-lg border p-3 flex items-center justify-between gap-3 text-sm">
@@ -204,6 +256,22 @@ export default async function AdminPage() {
             </div>
           ))}
         </div>
+      </AdminSection>
+
+      <section className="rounded-lg border bg-gray-50 p-4 space-y-3">
+        <div>
+          <h2 className="text-xl font-bold">Server &amp; System logs</h2>
+          <p className="text-sm text-gray-600">
+            Server logs show server events: start-up, payments, emails and errors. System logs show create, read,
+            update and delete activity on the platform, newest first.
+          </p>
+        </div>
+        <AdminSection title="Server logs" badge={`${serverLogs.length} latest`}>
+          <LogList entries={serverLogs} empty="No server event yet." server />
+        </AdminSection>
+        <AdminSection title="System logs" badge={`${systemLogs.length} latest`}>
+          <LogList entries={systemLogs} empty="No activity yet." />
+        </AdminSection>
       </section>
     </div>
   );

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { createInquiry, getProperty } from '@/lib/db';
 import { notifyUser } from '@/lib/notify';
+import { logActivity } from '@/lib/activity';
 
 export async function POST(request: Request) {
   try {
@@ -33,6 +34,14 @@ export async function POST(request: Request) {
       message,
       kind: body.kind === 'tour' ? 'tour' : 'contact',
       preferred_date: body.preferred_date || undefined,
+    });
+
+    logActivity(user, {
+      action: 'create',
+      entity: 'inquiry',
+      entityId: id,
+      summary: `Sent a ${body.kind === 'tour' ? 'viewing request' : 'question'} about "${property.title}"`,
+      detail: `From ${name} (${email}).`,
     });
 
     // Tell the agent (or the owner) about the new lead.

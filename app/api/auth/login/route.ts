@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { assertLogin, createToken, sessionCookie } from '@/lib/auth';
+import { logActivity } from '@/lib/activity';
 
 export async function POST(request: Request) {
   try {
@@ -26,6 +27,7 @@ export async function POST(request: Request) {
     }
 
     const { password_hash, ...safe } = user;
+    logActivity(user, { action: 'login', entity: 'session', summary: 'Logged in' });
     const response = NextResponse.json({ user: safe });
     response.cookies.set(sessionCookie(createToken(user.id)));
     return response;

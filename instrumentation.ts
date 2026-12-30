@@ -23,6 +23,14 @@ export async function register() {
     console.error('[uploads] could not copy old uploads:', error instanceof Error ? error.message : error);
   }
 
+  // Server log: the server started (or restarted) and is ready to take requests.
+  try {
+    const { logServer } = await import('@/lib/activity');
+    logServer({ action: 'startup', summary: 'Server started' });
+  } catch {
+    // A log write must not stop the server from starting.
+  }
+
   if (process.env.IN_PROCESS_ALERTS === 'off') return;
   if (process.env.NODE_ENV !== 'production' && process.env.IN_PROCESS_ALERTS !== 'on') return;
 
@@ -37,8 +45,20 @@ export async function register() {
       const { runAllAlerts } = await import('@/lib/alerts');
       const result = await runAllAlerts(30);
       console.log('[alerts] automatic run', JSON.stringify(result));
+      try {
+        const { logServer } = await import('@/lib/activity');
+        logServer({ action: 'alerts', summary: `Automatic alert run: ${result.matched} matches, ${result.sent} emails sent` });
+      } catch {
+        // Ignore a failed log write.
+      }
     } catch (error) {
       console.error('[alerts] automatic run failed:', error instanceof Error ? error.message : error);
+      try {
+        const { logServer } = await import('@/lib/activity');
+        logServer({ level: 'error', action: 'alerts', summary: 'Automatic alert run failed', detail: error instanceof Error ? error.message : String(error) });
+      } catch {
+        // Ignore a failed log write.
+      }
     } finally {
       busy = false;
     }

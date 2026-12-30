@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSessionUser, canPublishAds } from '@/lib/auth';
 import { createProperty, listProperties } from '@/lib/db';
 import { saveImageBuffer } from '@/lib/uploads';
+import { logActivity } from '@/lib/activity';
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -98,5 +99,14 @@ export async function POST(request: Request) {
     featured: user.role === 'rs' || user.role === 'admin',
   });
 
+  if (property) {
+    logActivity(user, {
+      action: 'create',
+      entity: 'property',
+      entityId: property.id,
+      summary: `Created the listing "${property.title}"`,
+      detail: `${property.listing_type || ''} ${property.property_type || ''} in ${property.sub_city || ''} · ETB ${property.price}`.trim(),
+    });
+  }
   return NextResponse.json({ property });
 }

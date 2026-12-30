@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { updateUserFields } from '@/lib/db';
 import { saveUpload } from '@/lib/uploads';
+import { logActivity } from '@/lib/activity';
 
 const IMAGE_EXTS = ['jpg', 'jpeg', 'png', 'webp'];
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
@@ -41,5 +42,11 @@ export async function POST(request: Request) {
 
   const field = kind === 'logo' ? 'logo_url' : 'cover_url';
   updateUserFields(user.id, { [field]: saved.url });
+  logActivity(user, {
+    action: 'update',
+    entity: 'rs_account',
+    entityId: user.id,
+    summary: `Uploaded a new ${kind === 'logo' ? 'logo' : 'cover photo'} for "${user.agency || user.full_name}"`,
+  });
   return NextResponse.json({ ok: true, kind, url: saved.url });
 }

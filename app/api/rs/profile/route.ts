@@ -3,6 +3,7 @@ import { getSessionUser } from '@/lib/auth';
 import { findUserById, updateUserFields } from '@/lib/db';
 import { normalizePhone } from '@/lib/utils/phone';
 import { normalizeWebsite } from '@/lib/utils/website';
+import { logActivity } from '@/lib/activity';
 
 export async function PATCH(request: Request) {
   const user = await getSessionUser();
@@ -71,5 +72,12 @@ export async function PATCH(request: Request) {
   }
 
   updateUserFields(user.id, fields);
+  logActivity(user, {
+    action: 'update',
+    entity: 'rs_account',
+    entityId: user.id,
+    summary: `Updated the RS company profile "${fields.agency || user.agency || user.full_name}"`,
+    detail: `Changed: ${Object.keys(fields).join(', ')}`,
+  });
   return NextResponse.json({ ok: true, user: findUserById(user.id) });
 }

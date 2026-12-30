@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { addMessage, canAccessInquiry, getInquiry } from '@/lib/db';
 import { notifyUser } from '@/lib/notify';
+import { logActivity } from '@/lib/activity';
 
 export async function POST(request: Request) {
   const user = await getSessionUser();
@@ -15,6 +16,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'You cannot reply to this conversation.' }, { status: 403 });
   }
   addMessage(inquiryId, user.id, text);
+  logActivity(user, { action: 'create', entity: 'message', entityId: inquiryId, summary: 'Replied to a conversation', detail: text.slice(0, 200) });
 
   // Tell everyone else in the thread that a new reply arrived.
   const inquiry = getInquiry(inquiryId);

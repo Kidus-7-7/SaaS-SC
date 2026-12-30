@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { getProperty, setPropertyStatus, deleteProperty, toggleSaved, updatePropertyFields } from '@/lib/db';
+import { logActivity } from '@/lib/activity';
 
 const PROPERTY_TYPES = ['apartment', 'house', 'villa', 'commercial', 'land'];
 const LISTING_TYPES = ['sale', 'rent'];
@@ -16,9 +17,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   const property = getProperty(id);
   if (!property) return NextResponse.json({ error: 'Property not found.' }, { status: 404 });
+  const user = await getSessionUser();
   if (HIDDEN_STATUS.includes(String(property.status))) {
-    const user = await getSessionUser();
     if (!canSeeHidden(user, property)) return NextResponse.json({ error: 'Property not found.' }, { status: 404 });
+  }
+  // Reading private listing data by the owner or an admin goes to the System log.
+  if (canSeeHidden(user, property)) {
+    logActivity(user, { action: 'read', entity: 'property', entityId: id, summary: `Viewed the listing "${property.title}"` });
   }
   return NextResponse.json(property);
 }
@@ -36,6 +41,12 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const body = await request.json();
   if (body.action === 'save') {
     const saved = toggleSaved(user.id, id);
+    logActivity(user, {
+      action: saved ? 'create' : 'delete',
+      entity: 'saved_listing',
+      entityId: id,
+      summary: saved ? `Saved the listing "${property.title}"` : `Removed the listing "${property.title}" from saved listings`,
+    });
     return NextResponse.json({ saved });
   }
 
@@ -92,7 +103,15 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     if (Array.isArray(body.features)) {
       fields.features = body.features.map((item: unknown) => String(item).trim()).filter(Boolean);
     }
-    return NextResponse.json({ property: updatePropertyFields(id, fields) });
+    const updated = updatePropertyFields(id, fields);
+    logActivity(user, {
+      action: 'update',
+      entity: 'property',
+      entityId: id,
+      summary: `Updated the listing "${updated?.title || property.title}"`,
+      detail: `Changed: ${Object.keys(fields).join(', ')}`,
+    });
+    return NextResponse.json({ property: updated });
   }
 
   const status = String(body.status || '');
@@ -117,6 +136,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       );
     }
   }
+  logActivity(user, {
+    action: 'update',
+    entity: 'property',
+    entityId: id,
+    summary: `Changed the listing "${property.title}" to ${status}`,
+    detail: `Status changed from ${property.status} to ${status}.`,
+  });
   return NextResponse.json({ property: setPropertyStatus(id, status) });
 }
 
@@ -130,5 +156,6 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     return NextResponse.json({ error: 'This is not your listing.' }, { status: 403 });
   }
   deleteProperty(id);
+  logActivity(user, { action: 'delete', entity: 'property', entityId: id, summary: `Deleted the listing "${property.title}"` });
   return NextResponse.json({ ok: true });
 }

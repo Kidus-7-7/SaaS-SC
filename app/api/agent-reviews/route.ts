@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { saveAgentReview } from '@/lib/db';
+import { logActivity } from '@/lib/activity';
 
 export async function POST(request: Request) {
   const user = await getSessionUser();
@@ -26,5 +27,12 @@ export async function POST(request: Request) {
     body: text.slice(0, 800),
   });
   if ('error' in result) return NextResponse.json({ error: result.error }, { status: 400 });
+  logActivity(user, {
+    action: 'create',
+    entity: 'agent_review',
+    entityId: agentId,
+    summary: `Wrote a ${rating}-star review for an agent`,
+    detail: text.slice(0, 200) || null,
+  });
   return NextResponse.json({ review: result.review }, { status: 201 });
 }

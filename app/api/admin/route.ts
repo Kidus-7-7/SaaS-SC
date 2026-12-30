@@ -1,13 +1,16 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { setPropertyStatus, setAdStatus, getProperty, getAd, adHasCompletedPayment, adminOverview, deleteProperty, findUserById, setRsStatus, deleteRsAccount } from '@/lib/db';
+import { setPropertyStatus, setAdStatus, getProperty, getAd, adHasCompletedPayment, adminOverview, deleteProperty, findUserById, setRsStatus, deleteRsAccount, createNotification } from '@/lib/db';
 import { adSlotLabel } from '@/lib/utils/ads';
 import { alertMatchingSearches } from '@/lib/alerts';
 import { notifyUser } from '@/lib/notify';
+import { sendEmail } from '@/lib/email';
+import { logActivity, logServer } from '@/lib/activity';
 
 export async function GET() {
   const user = await getSessionUser();
   if (!user || user.role !== 'admin') return NextResponse.json({ error: 'Admins only.' }, { status: 403 });
+  logActivity(user, { action: 'read', entity: 'admin_panel', summary: 'Viewed the admin data' });
   return NextResponse.json(adminOverview());
 }
 
@@ -19,11 +22,18 @@ export async function POST(request: Request) {
   const action = String(body.action || '');
   const id = String(body.id || '');
 
-      if (action === 'approve_listing' || action === 'reject_listing') {
+  if (action === 'approve_listing' || action === 'reject_listing') {
     const property = getProperty(id);
     if (!property) return NextResponse.json({ error: 'Property not found.' }, { status: 404 });
     const approved = action === 'approve_listing';
     setPropertyStatus(id, approved ? 'available' : 'rejected');
+    logActivity(user, {
+      action: 'update',
+      entity: 'property',
+      entityId: id,
+      summary: `${approved ? 'Approved' : 'Rejected'} the listing "${property.title}"`,
+      detail: `Status changed from ${property.status} to ${approved ? 'available' : 'rejected'}.`,
+    });
 
     // Tell the owner what happened.
     if (property.owner_id) {
@@ -45,7 +55,14 @@ export async function POST(request: Request) {
   }
 
   if (action === 'delete_listing') {
+    const property = getProperty(id);
     deleteProperty(id);
+    logActivity(user, {
+      action: 'delete',
+      entity: 'property',
+      entityId: id,
+      summary: `Deleted the listing "${property?.title || id}"`,
+    });
     return NextResponse.json({ ok: true });
   }
 
@@ -55,8 +72,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'RS account not found.' }, { status: 404 });
     }
     const approved = action === 'approve_rs';
-    setRsStatus(id, approved ? 'approved' : 'rejected');
     const company = target.agency || target.full_name;
+    setRsStatus(id, approved ? 'approved' : 'rejected');
+    logActivity(user, {
+      action: 'update',
+      entity: 'rs_account',
+      entityId: id,
+      summary: `${approved ? 'Approved' : 'Rejected'} the RS account "${company}"`,
+    });
     void notifyUser(id, {
       kind: 'rs_status',
       subject: approved ? 'Your Real Estate (RS) account is approved' : 'Your Real Estate (RS) account was not approved',
@@ -67,12 +90,86 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true });
   }
 
+  if (action === 'email_rs') {
+    const target = findUserById(id);
+    if (!target || target.role !== 'rs') {
+      return NextResponse.json({ error: 'RS account not found.' }, { status: 404 });
+    }
+    const message = String(body.message || '').trim();
+    if (message.length < 10) {
+      return NextResponse.json({ error: 'Write a message for the company first (at least 10 characters).' }, { status: 400 });
+    }
+    const company = target.agency || target.full_name;
+    const subject = 'More details needed for your Real Estate (RS) account - Addis Balebet';
+    const text = [
+      `Hello ${company},`,
+      '',
+      message,
+      '',
+      'Please reply to this email with the details or documents we asked for.',
+      '',
+      'Addis Balebet team',
+    ].join('\n');
+    const sent = await sendEmail({ to: String(target.email), subject, text });
+    if (!sent.ok) {
+      logServer({
+        level: 'warn',
+        action: 'email',
+        summary: `Could not send a follow-up email to the RS account "${company}"`,
+        detail: sent.reason || null,
+        actor: user,
+      });
+      logActivity(user, {
+        action: 'email',
+        entity: 'rs_account',
+        entityId: id,
+        summary: `Tried to email the RS account "${company}" for more details (not sent)`,
+        detail: sent.reason || null,
+      });
+      return NextResponse.json({ error: `The email was not sent: ${sent.reason || 'unknown reason'}` }, { status: 502 });
+    }
+    createNotification({ userId: id, kind: 'rs_status', subject, body: message });
+    logActivity(user, {
+      action: 'email',
+      entity: 'rs_account',
+      entityId: id,
+      summary: `Emailed the RS account "${company}" for more details or documents`,
+      detail: message,
+    });
+    logServer({ level: 'info', action: 'email', summary: `Sent a follow-up email to the RS account "${company}"`, actor: user });
+    return NextResponse.json({ ok: true });
+  }
+
   if (action === 'delete_rs') {
     const target = findUserById(id);
     if (!target || target.role !== 'rs') {
       return NextResponse.json({ error: 'RS account not found.' }, { status: 404 });
     }
+    const company = target.agency || target.full_name;
+    const reason = String(body.reason || '').trim();
+    // An approved company has live data and a history: deleting it needs a reason and a second confirmation.
+    if (target.rs_status === 'approved') {
+      if (reason.length < 5) {
+        return NextResponse.json(
+          { error: 'Enter a reason for deleting this approved RS account (at least 5 characters).' },
+          { status: 400 },
+        );
+      }
+      if (body.confirm !== true) {
+        return NextResponse.json(
+          { error: 'Deleting an approved RS account needs a second confirmation.' },
+          { status: 400 },
+        );
+      }
+    }
     deleteRsAccount(id);
+    logActivity(user, {
+      action: 'delete',
+      entity: 'rs_account',
+      entityId: id,
+      summary: `Deleted the RS account "${company}"`,
+      detail: reason ? `Reason: ${reason}` : null,
+    });
     return NextResponse.json({ ok: true });
   }
 
@@ -92,6 +189,14 @@ export async function POST(request: Request) {
       }
     }
     setAdStatus(id, approved ? 'active' : 'rejected');
+    if (ad) {
+      logActivity(user, {
+        action: 'update',
+        entity: 'ad',
+        entityId: id,
+        summary: `${approved ? 'Approved' : 'Rejected'} the ad "${ad.title}" by ${ad.advertiser}`,
+      });
+    }
     // Tell the RS account that booked the ad.
     if (ad?.user_id) {
       void notifyUser(String(ad.user_id), {

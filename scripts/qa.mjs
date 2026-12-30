@@ -463,6 +463,40 @@ async function main() {
     return '200 for admin, RS accounts list present';
   });
 
+  await check('Admin page has collapsible sections and a logs box', async () => {
+    const res = await visit('/admin', { jar: jars.admin });
+    pageIsHealthy(res, '/admin');
+    for (const title of ['Real Estate (RS) accounts', 'Listings waiting for review', 'Ad requests', 'Users', 'All ad campaigns', 'Server logs', 'System logs']) {
+      expect(res.text.includes(title), `missing the "${title}" section`);
+    }
+    expect(/aria-expanded=/.test(res.text), 'the sections have no expand/collapse controls');
+    return 'sections, logs box and both logs present';
+  });
+
+  await check('Deleting an approved RS account needs a reason and a second confirmation', async () => {
+    const data = await visit('/api/admin', { jar: jars.admin });
+    const approved = (data.json?.rsAccounts || []).find((r) => r.rs_status === 'approved');
+    if (!approved) return 'skipped: no approved RS account';
+    const first = await visit('/api/admin', jsonPost({ action: 'delete_rs', id: approved.id }, jars.admin));
+    expect(first.status === 400, `delete without a reason returned ${first.status}`);
+    expect(/reason/i.test(first.text), 'the error does not ask for a reason');
+    const second = await visit('/api/admin', jsonPost({ action: 'delete_rs', id: approved.id, reason: 'QA check reason' }, jars.admin));
+    expect(second.status === 400, `delete without the second confirmation returned ${second.status}`);
+    expect(/confirmation/i.test(second.text), 'the error does not ask for a second confirmation');
+    return '400 without a reason, 400 without the second confirmation';
+  });
+
+  await check('RS follow-up email needs an admin and a real message', async () => {
+    const data = await visit('/api/admin', { jar: jars.admin });
+    const anyRs = (data.json?.rsAccounts || [])[0];
+    if (!anyRs) return 'skipped: no RS account';
+    const buyer = await visit('/api/admin', jsonPost({ action: 'email_rs', id: anyRs.id, message: 'Please send your license paper again.' }, jars.buyer));
+    expect(buyer.status === 403, `buyer got ${buyer.status}`);
+    const short = await visit('/api/admin', jsonPost({ action: 'email_rs', id: anyRs.id, message: 'hi' }, jars.admin));
+    expect(short.status === 400, `a short message got ${short.status}`);
+    return '403 for non-admin, 400 for an empty message';
+  });
+
   // --- API rules -----------------------------------------------------------
   setGroup('API rules');
   await check('Saving a search needs a login', async () => {
@@ -642,6 +676,29 @@ async function main() {
       const del = await visit('/api/inquiries', jsonPost({ property_id: createdId, name: 'QA', email: 'qa@example.com', message: 'Should not pass' }));
       expect(del.status === 404, `a message about the pending listing returned ${del.status}`);
       return '404 for page, API and messages';
+    });
+
+    await check('The System log records the new listing', async () => {
+      expect(createdId, 'the listing was not created');
+      const res = await visit('/api/admin/logs?kind=system', { jar: jars.admin });
+      expect(res.status === 200, `logs API returned ${res.status}`);
+      const logs = res.json?.logs || [];
+      expect(
+        logs.some((l) => l.entity === 'property' && l.entity_id === createdId && l.action === 'create'),
+        'no create entry for the new listing in the System log',
+      );
+      return 'create entry found in the System log';
+    });
+
+    await check('Server logs and System logs are kept separate', async () => {
+      const server = await visit('/api/admin/logs?kind=server', { jar: jars.admin });
+      const system = await visit('/api/admin/logs?kind=system', { jar: jars.admin });
+      expect(server.status === 200 && system.status === 200, 'the logs API failed');
+      expect((server.json?.logs || []).every((l) => l.kind === 'server'), 'the server log has other entries');
+      expect((system.json?.logs || []).every((l) => l.kind === 'system'), 'the system log has other entries');
+      const buyer = await visit('/api/admin/logs?kind=system', { jar: jars.buyer });
+      expect(buyer.status === 403, `a buyer can read the logs (${buyer.status})`);
+      return 'two separate logs, admin only';
     });
 
     await check('Admin can delete the test listing', async () => {

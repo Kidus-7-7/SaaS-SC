@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { createPost, getTopic } from '@/lib/db';
+import { logActivity } from '@/lib/activity';
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getSessionUser();
@@ -13,5 +14,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!text) return NextResponse.json({ error: 'Write a reply first.' }, { status: 400 });
 
   createPost({ topic_id: id, user_id: user.id, body: text });
+  logActivity(user, { action: 'create', entity: 'forum_post', entityId: id, summary: 'Replied to a forum topic', detail: text.slice(0, 200) });
   return NextResponse.json({ ok: true });
 }

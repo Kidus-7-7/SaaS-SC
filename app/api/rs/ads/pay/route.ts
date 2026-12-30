@@ -3,6 +3,7 @@ import { getSessionUser, canPublishAds } from '@/lib/auth';
 import { getAd, createPendingAdPayment, markPaymentFailed } from '@/lib/db';
 import { adSlotLabel, adTypeLabel } from '@/lib/utils/ads';
 import { chapaConfigured, initializePayment } from '@/lib/chapa';
+import { logActivity, logServer } from '@/lib/activity';
 
 /** Pay again for an ad booking that is still waiting for its payment. */
 export async function POST(request: Request) {
@@ -27,6 +28,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'This ad booking has no price.' }, { status: 400 });
   }
   if (!chapaConfigured()) {
+    logServer({ level: 'warn', action: 'payment', summary: `Ad payment stopped for "${ad.title}": online payment is not set up yet`, actor: user });
     return NextResponse.json(
       { error: 'Online payment is not set up yet. Add CHAPA_SECRET_KEY on the server.' },
       { status: 503 },
@@ -34,6 +36,7 @@ export async function POST(request: Request) {
   }
 
   const payment = createPendingAdPayment(user.id, String(ad.id), Number(ad.price));
+  logActivity(user, { action: 'create', entity: 'payment', entityId: String(payment.id), summary: `Started another payment for the ad "${ad.title}" (${ad.price} ETB)` });
   const origin = (process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin).replace(/\/$/, '');
   const [firstName, ...rest] = String(user.full_name || '').split(' ');
   const result = await initializePayment({
@@ -51,6 +54,7 @@ export async function POST(request: Request) {
 
   if (!result.checkout_url) {
     markPaymentFailed(String(payment.ref));
+    logServer({ level: 'error', action: 'payment', summary: `Could not start the ad payment for "${ad.title}"`, detail: result.message || null, actor: user });
     return NextResponse.json({ error: result.message || 'Could not reach Chapa.' }, { status: 502 });
   }
 

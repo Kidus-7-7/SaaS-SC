@@ -3,6 +3,7 @@ import { getSessionUser, canPublishAds } from '@/lib/auth';
 import { createAd, createPendingAdPayment, markPaymentFailed } from '@/lib/db';
 import { AD_TYPE_VALUES, AD_SLOT_VALUES, adSlotPrice, adSlotLabel, adTypeLabel } from '@/lib/utils/ads';
 import { chapaConfigured, initializePayment } from '@/lib/chapa';
+import { logActivity, logServer } from '@/lib/activity';
 
 /**
  * An approved Real Estate (RS) account books an ad and starts the payment.
@@ -42,6 +43,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'The ad picture must be an uploaded picture or a full https image link.' }, { status: 400 });
   }
   if (!chapaConfigured()) {
+    logServer({ level: 'warn', action: 'payment', summary: 'RS ad booking stopped: online payment is not set up yet', detail: `${advertiser} — ${title}`, actor: user });
     return NextResponse.json(
       { error: 'Online payment is not set up yet. Add CHAPA_SECRET_KEY on the server.' },
       { status: 503 },
@@ -63,6 +65,13 @@ export async function POST(request: Request) {
   });
 
   const payment = createPendingAdPayment(user.id, adId, price);
+  logActivity(user, {
+    action: 'create',
+    entity: 'ad',
+    entityId: adId,
+    summary: `Booked the ad "${title}" for ${advertiser} (waiting for payment)`,
+    detail: `${adType} in the ${slot} spot · ${price} ETB`,
+  });
   const origin = (process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin).replace(/\/$/, '');
   const [firstName, ...rest] = String(user.full_name || '').split(' ');
   const result = await initializePayment({
@@ -80,8 +89,10 @@ export async function POST(request: Request) {
 
   if (!result.checkout_url) {
     markPaymentFailed(String(payment.ref));
+    logServer({ level: 'error', action: 'payment', summary: `Could not start the payment for the ad booking "${title}"`, detail: result.message || null, actor: user });
     return NextResponse.json({ error: result.message || 'Could not reach Chapa.' }, { status: 502 });
   }
 
+  logServer({ level: 'info', action: 'payment', summary: `Started the payment for the ad booking "${title}" (${price} ETB)`, actor: user });
   return NextResponse.json({ checkout_url: result.checkout_url, tx_ref: payment.ref, ad_id: adId });
 }
