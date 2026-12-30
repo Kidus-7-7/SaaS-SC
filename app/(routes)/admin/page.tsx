@@ -7,6 +7,7 @@ import { AdminActions } from '@/components/admin/admin-actions';
 import { AdminSection } from '@/components/admin/admin-section';
 import { RsReviewEmail } from '@/components/admin/rs-review-email';
 import { RsDeleteAccount } from '@/components/admin/rs-delete';
+import { RejectWithReason } from '@/components/admin/reject-reason';
 import { formatCurrency } from '@/lib/utils/format';
 import { adTypeLabel } from '@/lib/utils/ads';
 
@@ -156,7 +157,7 @@ export default async function AdminPage() {
                       {status !== 'approved' && (
                         <>
                           <AdminActions id={acc.id} action="approve_rs" label="Approve" variant="default" />
-                          <AdminActions id={acc.id} action="reject_rs" label="Reject" variant="destructive" />
+                          <RejectWithReason id={acc.id} action="reject_rs" entity="RS account" name={company} />
                         </>
                       )}
                       <RsDeleteAccount id={acc.id} company={company} approved={status === 'approved'} />
@@ -185,7 +186,7 @@ export default async function AdminPage() {
                 </div>
                 <div className="flex gap-2">
                   <AdminActions id={property.id} action="approve_listing" label="Approve" variant="default" />
-                  <AdminActions id={property.id} action="reject_listing" label="Reject" variant="destructive" />
+                  <RejectWithReason id={property.id} action="reject_listing" entity="listing" name={property.title} />
                 </div>
               </div>
             ))}

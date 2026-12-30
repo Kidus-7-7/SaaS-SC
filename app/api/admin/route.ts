@@ -26,23 +26,33 @@ export async function POST(request: Request) {
     const property = getProperty(id);
     if (!property) return NextResponse.json({ error: 'Property not found.' }, { status: 404 });
     const approved = action === 'approve_listing';
+    const reason = String(body.reason || '').trim();
+    // A rejected owner must be told why, so the reason is required.
+    if (!approved && reason.length < 5) {
+      return NextResponse.json(
+        { error: 'Write a reason for the rejection (at least 5 characters). The owner gets it by email and in the dashboard.' },
+        { status: 400 },
+      );
+    }
     setPropertyStatus(id, approved ? 'available' : 'rejected');
     logActivity(user, {
       action: 'update',
       entity: 'property',
       entityId: id,
       summary: `${approved ? 'Approved' : 'Rejected'} the listing "${property.title}"`,
-      detail: `Status changed from ${property.status} to ${approved ? 'available' : 'rejected'}.`,
+      detail: approved
+        ? `Status changed from ${property.status} to available.`
+        : `Status changed from ${property.status} to rejected. Reason: ${reason}`,
     });
 
-    // Tell the owner what happened.
+    // Tell the owner what happened. A rejection carries the admin's reason.
     if (property.owner_id) {
       void notifyUser(String(property.owner_id), {
         kind: 'listing_status',
         subject: approved ? `Your listing is live: ${property.title}` : `Your listing was not approved: ${property.title}`,
         text: approved
           ? `"${property.title}" is now visible to buyers on Addis Balebet.`
-          : `"${property.title}" was not approved. Please review and resubmit.`,
+          : `"${property.title}" was not approved.\n\nReason: ${reason}\n\nPlease review and resubmit.`,
       }).catch(() => {});
     }
 
@@ -73,19 +83,28 @@ export async function POST(request: Request) {
     }
     const approved = action === 'approve_rs';
     const company = target.agency || target.full_name;
+    const reason = String(body.reason || '').trim();
+    // A rejected company must be told why, so the reason is required.
+    if (!approved && reason.length < 5) {
+      return NextResponse.json(
+        { error: 'Write a reason for the rejection (at least 5 characters). The company gets it by email and in its dashboard.' },
+        { status: 400 },
+      );
+    }
     setRsStatus(id, approved ? 'approved' : 'rejected');
     logActivity(user, {
       action: 'update',
       entity: 'rs_account',
       entityId: id,
       summary: `${approved ? 'Approved' : 'Rejected'} the RS account "${company}"`,
+      detail: approved ? null : `Reason: ${reason}`,
     });
     void notifyUser(id, {
       kind: 'rs_status',
       subject: approved ? 'Your Real Estate (RS) account is approved' : 'Your Real Estate (RS) account was not approved',
       text: approved
         ? `An admin approved ${company}. You can now add listings and book ads on Addis Balebet.`
-        : `An admin did not approve ${company}. Contact support@addisbalebet.com if you have questions.`,
+        : `An admin did not approve ${company}.\n\nReason: ${reason}\n\nContact support@addisbalebet.com if you have questions.`,
     }).catch(() => {});
     return NextResponse.json({ ok: true });
   }

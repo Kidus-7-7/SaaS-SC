@@ -486,6 +486,16 @@ async function main() {
     return '400 without a reason, 400 without the second confirmation';
   });
 
+  await check('Rejecting an RS account needs a reason', async () => {
+    const data = await visit('/api/admin', { jar: jars.admin });
+    const rs = (data.json?.rsAccounts || [])[0];
+    if (!rs) return 'skipped: no RS account';
+    const res = await visit('/api/admin', jsonPost({ action: 'reject_rs', id: rs.id }, jars.admin));
+    expect(res.status === 400, `reject without a reason returned ${res.status}`);
+    expect(/reason/i.test(res.text), 'the error does not ask for a reason');
+    return '400 without a reason';
+  });
+
   await check('RS follow-up email needs an admin and a real message', async () => {
     const data = await visit('/api/admin', { jar: jars.admin });
     const anyRs = (data.json?.rsAccounts || [])[0];
@@ -676,6 +686,14 @@ async function main() {
       const del = await visit('/api/inquiries', jsonPost({ property_id: createdId, name: 'QA', email: 'qa@example.com', message: 'Should not pass' }));
       expect(del.status === 404, `a message about the pending listing returned ${del.status}`);
       return '404 for page, API and messages';
+    });
+
+    await check('Rejecting a listing needs a reason', async () => {
+      expect(createdId, 'the listing was not created');
+      const res = await visit('/api/admin', jsonPost({ action: 'reject_listing', id: createdId }, jars.admin));
+      expect(res.status === 400, `reject without a reason returned ${res.status}`);
+      expect(/reason/i.test(res.text), 'the error does not ask for a reason');
+      return '400 without a reason';
     });
 
     await check('The System log records the new listing', async () => {
