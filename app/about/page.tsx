@@ -1,62 +1,61 @@
-export default function AboutPage() {
+import { cookies } from 'next/headers';
+import { getDictionary, isLang } from '@/lib/i18n';
+
+export default async function AboutPage() {
+  const cookieStore = await cookies();
+  const lang = isLang(cookieStore.get('lang')?.value) ? cookieStore.get('lang')!.value : 'en';
+  const t = getDictionary(lang as 'en' | 'am').about;
   return (
     <div className="min-h-screen bg-gray-50 py-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center mb-12">
-          <h1 className="text-3xl font-bold text-gray-900">About Addis Balebet</h1>
-          <p className="mt-4 text-lg text-gray-600">Your trusted real estate platform in Ethiopia</p>
+          <h1 className="text-3xl font-bold text-gray-900">{t.title}</h1>
+          <p className="mt-4 text-lg text-gray-600">{t.subtitle}</p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
           <div className="space-y-6">
             <div>
-              <h2 className="text-2xl font-semibold mb-4">Our Mission</h2>
-              <p className="text-gray-600">
-                To revolutionize the Ethiopian real estate market by providing a transparent, 
-                efficient, and user-friendly platform that connects property seekers with the 
-                best opportunities in the market.
-              </p>
+              <h2 className="text-2xl font-semibold mb-4">{t.ourMission}</h2>
+              <p className="text-gray-600">{t.missionBody}</p>
             </div>
 
             <div>
-              <h2 className="text-2xl font-semibold mb-4">Our Vision</h2>
-              <p className="text-gray-600">
-                To become the leading real estate platform in Ethiopia, known for innovation, 
-                reliability, and exceptional service in connecting people with their perfect properties.
-              </p>
+              <h2 className="text-2xl font-semibold mb-4">{t.ourVision}</h2>
+              <p className="text-gray-600">{t.visionBody}</p>
             </div>
 
             <div>
-              <h2 className="text-2xl font-semibold mb-4">Our Values</h2>
+              <h2 className="text-2xl font-semibold mb-4">{t.ourValues}</h2>
               <ul className="list-disc list-inside text-gray-600 space-y-2">
-                <li>Transparency in all our dealings</li>
-                <li>Excellence in service delivery</li>
-                <li>Innovation in real estate solutions</li>
-                <li>Integrity in business practices</li>
-                <li>Customer satisfaction as our priority</li>
+                <li>{t.transparency}</li>
+                <li>{t.excellence}</li>
+                <li>{t.innovation}</li>
+                <li>{t.integrity}</li>
+                <li>{t.customerSatisfaction}</li>
               </ul>
             </div>
           </div>
 
           <div className="space-y-6">
             <div>
-              <h2 className="text-2xl font-semibold mb-4">Why Choose Us</h2>
+              <h2 className="text-2xl font-semibold mb-4">{t.whyChooseUs}</h2>
               <div className="space-y-4">
                 <div className="bg-white p-4 rounded-lg shadow-sm">
-                  <h3 className="font-semibold mb-2">Comprehensive Listings</h3>
-                  <p className="text-gray-600">Access to a wide range of properties across Ethiopia</p>
+                  <h3 className="font-semibold mb-2">{t.comprehensiveListings}</h3>
+                  <p className="text-gray-600">{t.comprehensiveListingsBody}</p>
                 </div>
                 <div className="bg-white p-4 rounded-lg shadow-sm">
-                  <h3 className="font-semibold mb-2">Verified Agents</h3>
-                  <p className="text-gray-600">Work with trusted and experienced real estate professionals</p>
+                  <h3 className="font-semibold mb-2">{t.verifiedAgents}</h3>
+                  <p className="text-gray-600">{t.verifiedAgentsBody}</p>
                 </div>
                 <div className="bg-white p-4 rounded-lg shadow-sm">
-                  <h3 className="font-semibold mb-2">Market Insights</h3>
-                  <p className="text-gray-600">Stay informed with the latest real estate trends and data</p>
+                  <h3 className="font-semibold mb-2">{t.marketInsights}</h3>
+                  <p className="text-gray-600">{t.marketInsightsBody}</p>
                 </div>
                 <div className="bg-white p-4 rounded-lg shadow-sm">
-                  <h3 className="font-semibold mb-2">Secure Platform</h3>
-                  <p className="text-gray-600">Safe and secure property transactions</p>
+                  <h3 className="font-semibold mb-2">{t.securePlatform}</h3>
+                  <p className="text-gray-600">{t.securePlatformBody}</p>
                 </div>
               </div>
             </div>

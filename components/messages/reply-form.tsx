@@ -2,11 +2,13 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useT } from '@/components/language-provider';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 
 export function ReplyForm({ inquiryId }: { inquiryId: string }) {
   const router = useRouter();
+  const t = useT().messages;
   const [body, setBody] = useState('');
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
@@ -24,7 +26,7 @@ export function ReplyForm({ inquiryId }: { inquiryId: string }) {
     const json = await res.json();
     setSending(false);
     if (!res.ok) {
-      setError(json.error || 'Could not send.');
+      setError(json.error || t.couldNotSend);
       return;
     }
     setBody('');
@@ -33,9 +35,9 @@ export function ReplyForm({ inquiryId }: { inquiryId: string }) {
 
   return (
     <form onSubmit={submit} className="space-y-2">
-      <Textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write a reply..." rows={3} />
+      <Textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder={t.writeReply} rows={3} />
       {error && <p className="text-sm text-red-600">{error}</p>}
-      <Button type="submit" disabled={sending || !body.trim()}>{sending ? 'Sending...' : 'Send reply'}</Button>
+      <Button type="submit" disabled={sending || !body.trim()}>{sending ? t.sending : t.sendReply}</Button>
     </form>
   );
 }

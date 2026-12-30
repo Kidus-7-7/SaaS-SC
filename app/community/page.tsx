@@ -1,20 +1,24 @@
 import Link from 'next/link';
 import { MessageSquare, Pin } from 'lucide-react';
+import { cookies } from 'next/headers';
 import { listTopics } from '@/lib/db';
 import { getSessionUser } from '@/lib/auth';
+import { getDictionary, isLang } from '@/lib/i18n';
 import { NewTopicForm } from '@/components/forum/topic-forms';
-
-const CATEGORIES = [
-  ['all', 'All topics'],
-  ['buying', 'Buying and selling'],
-  ['neighbourhoods', 'Neighbourhoods'],
-  ['renting', 'Renting'],
-  ['finance', 'Finance and paperwork'],
-  ['general', 'General'],
-];
 
 export default async function CommunityPage({ searchParams }: { searchParams: Promise<{ category?: string }> }) {
   const user = await getSessionUser();
+  const cookieStore = await cookies();
+  const lang = isLang(cookieStore.get('lang')?.value) ? cookieStore.get('lang')!.value : 'en';
+  const t = getDictionary(lang as 'en' | 'am').community;
+  const CATEGORIES = [
+    ['all', t.allTopics],
+    ['buying', t.buyingAndSelling],
+    ['neighbourhoods', t.neighbourhoods],
+    ['renting', t.renting],
+    ['finance', t.financeAndPaperwork],
+    ['general', t.general],
+  ];
   const sp = await searchParams;
   const category = sp.category || 'all';
   const topics = listTopics(category);
@@ -23,8 +27,8 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Community</h1>
-          <p className="text-gray-600 mt-1">Real answers from buyers, renters, agents and owners.</p>
+          <h1 className="text-3xl font-bold">{t.title}</h1>
+          <p className="text-gray-600 mt-1">{t.subtitle}</p>
         </div>
         <NewTopicForm loggedIn={Boolean(user)} />
       </div>
@@ -42,7 +46,7 @@ export default async function CommunityPage({ searchParams }: { searchParams: Pr
       </div>
 
       <div className="mt-6 divide-y overflow-hidden rounded-2xl border border-black/5 bg-white shadow-card">
-        {topics.length === 0 && <p className="p-8 text-center text-gray-600">No topic in this category yet.</p>}
+        {topics.length === 0 && <p className="p-8 text-center text-gray-600">{t.noTopicInCategory}</p>}
         {topics.map((topic: any) => (
           <Link key={topic.id} href={`/community/${topic.id}`} className="block p-5 hover:bg-gray-50">
             <div className="flex items-start gap-3">
