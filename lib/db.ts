@@ -269,7 +269,7 @@ function migrate(db: DatabaseSync) {
   if (!propertyCols.includes('tour_rooms')) db.exec("ALTER TABLE properties ADD COLUMN tour_rooms TEXT DEFAULT '[]'");
 
   // Real Estate (RS) accounts: eligibility papers and company figures from sign up.
-  for (const col of ['certificate_no', 'certificate_issuer', 'certificate_url', 'website']) {
+  for (const col of ['certificate_no', 'certificate_issuer', 'certificate_url', 'website', 'logo_url', 'cover_url']) {
     if (!userCols.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} TEXT`);
   }
   for (const col of ['total_sites', 'active_sites', 'completed_sales', 'developing_sites']) {
@@ -773,7 +773,7 @@ export function updatePropertyFields(id: string, fields: {
 export function listAgents() {
   const db = getDb();
   const rows = db.prepare(`
-    SELECT u.id, u.full_name, u.email, u.phone, u.agency, u.bio, u.avatar_url, u.license_number, u.role,
+    SELECT u.id, u.full_name, u.email, u.phone, u.agency, u.bio, u.avatar_url, u.logo_url, u.cover_url, u.license_number, u.role,
            u.total_sites, u.active_sites, u.completed_sales, u.developing_sites,
            (SELECT COUNT(*) FROM properties p WHERE p.agent_id = u.id AND p.status = 'available') AS listings,
            (SELECT AVG(r.rating) FROM agent_reviews r WHERE r.agent_id = u.id) AS rating,
@@ -790,7 +790,7 @@ export function listAgents() {
 export function getAgent(id: string): Record<string, any> | null {
   const db = getDb();
   const row = db.prepare(`
-    SELECT u.id, u.full_name, u.email, u.phone, u.agency, u.bio, u.avatar_url, u.license_number, u.created_at, u.role,
+    SELECT u.id, u.full_name, u.email, u.phone, u.agency, u.bio, u.avatar_url, u.logo_url, u.cover_url, u.license_number, u.created_at, u.role,
       u.certificate_no, u.certificate_issuer, u.website, u.total_sites, u.active_sites, u.completed_sales, u.developing_sites,
       (SELECT COUNT(*) FROM properties p WHERE p.agent_id = u.id AND p.status = 'available') AS listings,
       (SELECT AVG(r.rating) FROM agent_reviews r WHERE r.agent_id = u.id) AS rating,
@@ -1331,7 +1331,7 @@ export function updateUserPhone(userId: string, phone: string) {
 /** Change the company details or the figures of a Real Estate (RS) account. */
 export function updateUserFields(userId: string, fields: Record<string, string | number | null>) {
   const allowed = [
-    'full_name', 'phone', 'agency', 'license_number', 'bio', 'website',
+    'full_name', 'phone', 'agency', 'license_number', 'bio', 'website', 'logo_url', 'cover_url',
     'certificate_no', 'certificate_issuer', 'certificate_url',
     'total_sites', 'active_sites', 'completed_sales', 'developing_sites',
   ];

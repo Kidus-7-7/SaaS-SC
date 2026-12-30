@@ -543,6 +543,16 @@ async function main() {
     return '403 for agent and buyer';
   });
 
+  await check('Logo and cover upload is for RS accounts only', async () => {
+    const anon = await visit('/api/rs/media', { method: 'POST', body: new FormData() });
+    expect(anon.status === 401, `anonymous upload returned ${anon.status}`);
+    const agent = await visit('/api/rs/media', { method: 'POST', body: new FormData(), jar: jars.agent });
+    expect(agent.status === 403, `agent upload returned ${agent.status}`);
+    const buyer = await visit('/api/rs/media', { method: 'POST', body: new FormData(), jar: jars.buyer });
+    expect(buyer.status === 403, `buyer upload returned ${buyer.status}`);
+    return '401 for a visitor, 403 for agent and buyer';
+  });
+
   await check('Changing plan needs a login', async () => {
     const res = await visit('/api/subscriptions', jsonPost({ plan_code: 'basic' }));
     expect(res.status === 401, `returned ${res.status}`);

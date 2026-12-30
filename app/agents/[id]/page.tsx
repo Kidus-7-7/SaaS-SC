@@ -17,10 +17,32 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <div className="rounded-lg border p-6 flex flex-col sm:flex-row gap-6">
-        {agent.avatar_url ? (
-          <div className="relative h-28 w-28 rounded-full overflow-hidden bg-gray-100 shrink-0">
-            <Image src={agent.avatar_url} alt={agent.full_name} fill unoptimized={/^https?:\/\//.test(agent.avatar_url)} className="object-cover" />
+      <div className="rounded-lg border overflow-hidden">
+        {agent.role === 'rs' && agent.cover_url && (
+          <div className="relative h-40 sm:h-56 w-full bg-gray-100">
+            <Image
+              src={agent.cover_url}
+              alt={`${agent.agency || agent.full_name} cover photo`}
+              fill
+              unoptimized={/^https?:\/\//.test(agent.cover_url)}
+              className="object-cover"
+            />
+          </div>
+        )}
+        <div className="p-6 flex flex-col sm:flex-row gap-6">
+        {agent.avatar_url || (agent.role === 'rs' && agent.logo_url) ? (
+          <div
+            className={`relative overflow-hidden bg-gray-100 shrink-0 ${
+              agent.role === 'rs' ? 'h-28 w-28 rounded-2xl border bg-white' : 'h-28 w-28 rounded-full'
+            }`}
+          >
+            <Image
+              src={(agent.role === 'rs' && agent.logo_url) || agent.avatar_url}
+              alt={agent.full_name}
+              fill
+              unoptimized={/^https?:\/\//.test((agent.role === 'rs' && agent.logo_url) || agent.avatar_url)}
+              className={agent.role === 'rs' ? 'object-contain p-2' : 'object-cover'}
+            />
           </div>
         ) : (
           <div className="h-28 w-28 rounded-full bg-gray-200 flex items-center justify-center text-3xl font-semibold shrink-0">
@@ -64,6 +86,7 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
               </a>
             )}
           </div>
+        </div>
         </div>
       </div>
 

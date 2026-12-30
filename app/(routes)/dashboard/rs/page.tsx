@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Image from 'next/image';
 import { redirect } from 'next/navigation';
 import { getSessionUser } from '@/lib/auth';
 import { listProperties, listAdsForUser } from '@/lib/db';
@@ -6,6 +7,7 @@ import { chapaConfigured } from '@/lib/chapa';
 import { ListingActions } from '@/components/property/listing-actions';
 import { RsMetricsBox } from '@/components/rs/metrics-box';
 import { RsProfileForm } from '@/components/rs/profile-form';
+import { RsBrandUpload } from '@/components/rs/brand-upload';
 import { RsAdBookingForm, AdPayButton } from '@/components/rs/ad-booking';
 import { Button } from '@/components/ui/button';
 import { formatCurrency } from '@/lib/utils/format';
@@ -43,6 +45,7 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
   const sp = await searchParams;
   const rs = user as typeof user & {
     agency?: string | null; bio?: string | null; license_number?: string | null; website?: string | null;
+    logo_url?: string | null; cover_url?: string | null;
     certificate_no?: string | null; certificate_issuer?: string | null; certificate_url?: string | null;
     total_sites?: number | null; completed_sales?: number | null; developing_sites?: number | null;
   };
@@ -60,15 +63,22 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Real Estate (RS) account</p>
-          <h1 className="text-3xl font-bold mt-1">{rs.agency || user.full_name}</h1>
-          <p className="text-gray-600 mt-1">{user.full_name} · {user.email}</p>
-          {rs.website && (
-            <a href={rs.website} target="_blank" rel="noreferrer" className="text-sm text-primary underline">
-              {rs.website.replace(/^https?:\/\//, '')}
-            </a>
+        <div className="flex items-center gap-4">
+          {rs.logo_url && (
+            <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border bg-white">
+              <Image src={rs.logo_url} alt={`${rs.agency || user.full_name} logo`} fill unoptimized={/^https?:\/\//.test(rs.logo_url)} className="object-contain p-1.5" />
+            </div>
           )}
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Real Estate (RS) account</p>
+            <h1 className="text-3xl font-bold mt-1">{rs.agency || user.full_name}</h1>
+            <p className="text-gray-600 mt-1">{user.full_name} · {user.email}</p>
+            {rs.website && (
+              <a href={rs.website} target="_blank" rel="noreferrer" className="text-sm text-primary underline">
+                {rs.website.replace(/^https?:\/\//, '')}
+              </a>
+            )}
+          </div>
         </div>
         <div className="flex gap-2">
           {approved && <Link href="/sell"><Button>Add a listing</Button></Link>}
@@ -224,6 +234,18 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
                 'Your public profile page opens after an admin approves your account.'
               )}
             </p>
+            <div className="mb-6 pb-6 border-b">
+              <h3 className="font-semibold mb-1">Logo and cover photo</h3>
+              <p className="text-sm text-gray-600 mb-4">
+                Your logo shows next to your company name. Your cover photo shows at the top of your public profile and on
+                the Agents page.
+              </p>
+              <RsBrandUpload
+                initialLogo={rs.logo_url || ''}
+                initialCover={rs.cover_url || ''}
+                companyName={rs.agency || user.full_name}
+              />
+            </div>
             <RsProfileForm
               initial={{
                 agency: rs.agency || '',

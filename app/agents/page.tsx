@@ -16,12 +16,24 @@ export default function AgentsPage() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {agents.map((agent: any) => (
-          <div key={agent.id} className="rounded-lg border p-6 flex flex-col">
+        {agents.map((agent: any) => {
+          const brand = agent.role === 'rs' ? agent.logo_url || agent.avatar_url : agent.avatar_url;
+          return (
+          <div key={agent.id} className="rounded-lg border overflow-hidden flex flex-col">
+            {agent.role === 'rs' && agent.cover_url && (
+              <div className="relative h-24 w-full bg-gray-100">
+                <Image src={agent.cover_url} alt={`${agent.agency || agent.full_name} cover photo`} fill unoptimized={/^https?:\/\//.test(agent.cover_url)} className="object-cover" />
+              </div>
+            )}
+            <div className="p-6 flex flex-col flex-1">
             <div className="flex items-center gap-4">
-              {agent.avatar_url ? (
-                <div className="relative h-16 w-16 rounded-full overflow-hidden bg-gray-100">
-                  <Image src={agent.avatar_url} alt={agent.full_name} fill unoptimized={/^https?:\/\//.test(agent.avatar_url)} className="object-cover" />
+              {brand ? (
+                <div
+                  className={`relative h-16 w-16 shrink-0 overflow-hidden bg-gray-100 ${
+                    agent.role === 'rs' ? 'rounded-xl border bg-white' : 'rounded-full'
+                  }`}
+                >
+                  <Image src={brand} alt={agent.full_name} fill unoptimized={/^https?:\/\//.test(brand)} className={agent.role === 'rs' ? 'object-contain p-1.5' : 'object-cover'} />
                 </div>
               ) : (
                 <div className="h-16 w-16 rounded-full bg-gray-200 flex items-center justify-center text-xl font-semibold">
@@ -29,8 +41,8 @@ export default function AgentsPage() {
                 </div>
               )}
               <div>
-                <h2 className="font-semibold">{agent.full_name}</h2>
-                <p className="text-sm text-gray-600">{agent.agency}</p>
+                <h2 className="font-semibold">{agent.role === 'rs' ? agent.agency || agent.full_name : agent.full_name}</h2>
+                <p className="text-sm text-gray-600">{agent.role === 'rs' ? `Contact: ${agent.full_name}` : agent.agency}</p>
                 <p className="text-xs text-green-700 flex items-center gap-1 mt-1">
                   <BadgeCheck className="h-3 w-3" /> {agent.role === 'rs' ? 'Real Estate (RS) company' : 'Verified agent'}
                 </p>
@@ -55,8 +67,10 @@ export default function AgentsPage() {
                 <Button variant="outline" className="w-full">View profile</Button>
               </Link>
             </div>
+            </div>
           </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="mt-10 rounded-lg border p-6 bg-gray-50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
