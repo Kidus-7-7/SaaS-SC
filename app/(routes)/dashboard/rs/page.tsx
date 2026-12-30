@@ -1,0 +1,160 @@
+import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { getSessionUser } from '@/lib/auth';
+import { listProperties } from '@/lib/db';
+import { ListingActions } from '@/components/property/listing-actions';
+import { RsMetricsBox } from '@/components/rs/metrics-box';
+import { RsProfileForm } from '@/components/rs/profile-form';
+import { Button } from '@/components/ui/button';
+import { formatCurrency } from '@/lib/utils/format';
+
+const STATUS_LABEL: Record<string, { text: string; className: string }> = {
+  available: { text: 'Live', className: 'border-green-200 bg-green-50 text-green-700' },
+  pending: { text: 'Waiting for review', className: 'border-amber-200 bg-amber-50 text-amber-700' },
+  rejected: { text: 'Not approved', className: 'border-red-200 bg-red-50 text-red-700' },
+  sold: { text: 'Sold', className: 'border-gray-200 bg-gray-100 text-gray-700' },
+  rented: { text: 'Rented', className: 'border-gray-200 bg-gray-100 text-gray-700' },
+};
+
+export default async function RsDashboardPage({ searchParams }: { searchParams: Promise<{ submitted?: string }> }) {
+  const user = await getSessionUser();
+  if (!user) redirect('/login');
+  if (user.role !== 'rs') {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-16 text-center">
+        <h1 className="text-2xl font-bold">Real Estate (RS) dashboard</h1>
+        <p className="text-gray-600 mt-2">This dashboard is only for Real Estate (RS) company accounts.</p>
+        <Link href="/dashboard" className="inline-block mt-4"><Button variant="outline">Back to my dashboard</Button></Link>
+      </div>
+    );
+  }
+
+  const sp = await searchParams;
+  const rs = user as typeof user & {
+    agency?: string | null; bio?: string | null; license_number?: string | null;
+    certificate_no?: string | null; certificate_issuer?: string | null; certificate_url?: string | null;
+    total_sites?: number | null; completed_sales?: number | null; developing_sites?: number | null;
+  };
+
+  const listings = Array.from(
+    new Map([...listProperties({ ownerId: user.id, status: 'all' }), ...listProperties({ agentId: user.id, status: 'all' })]
+      .map((p: any) => [p.id, p])).values(),
+  ) as any[];
+  const active = listings.filter((p) => p.status === 'available').length;
+  const pending = listings.filter((p) => p.status === 'pending').length;
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Real Estate (RS) account</p>
+          <h1 className="text-3xl font-bold mt-1">{rs.agency || user.full_name}</h1>
+          <p className="text-gray-600 mt-1">{user.full_name} · {user.email}</p>
+        </div>
+        <div className="flex gap-2">
+          <Link href="/sell"><Button>Add a listing</Button></Link>
+          <Link href={`/agents/${user.id}`}><Button variant="outline">Public profile</Button></Link>
+        </div>
+      </div>
+
+      {sp.submitted && (
+        <div className="rounded-md border border-green-200 bg-green-50 p-4 text-sm text-green-900">
+          Your listing was submitted. Our team will review it. You can follow the status below.
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2 space-y-8">
+          <section>
+            <h2 className="text-2xl font-bold mb-1">Your ads and listings</h2>
+            <p className="text-sm text-gray-600 mb-4">
+              {listings.length === 0
+                ? 'You have no ad yet.'
+                : `${listings.length} total · ${active} live · ${pending} waiting for review`}
+            </p>
+            {listings.length === 0 ? (
+              <div className="rounded-lg border p-10 text-center">
+                <p className="font-medium">You have no listing yet.</p>
+                <p className="text-gray-600 mt-1">Add your first property to reach buyers across Ethiopia.</p>
+                <Link href="/sell" className="inline-block mt-4"><Button>List a property</Button></Link>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {listings.map((property) => {
+                  const badge = STATUS_LABEL[property.status] || {
+                    text: property.status, className: 'border-gray-200 bg-gray-100 text-gray-700',
+                  };
+                  return (
+                    <div key={property.id} className="rounded-lg border p-4 flex flex-col gap-3">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <Link href={`/properties/${property.id}`} className="font-medium hover:underline">
+                            {property.title}
+                          </Link>
+                          <p className="text-sm text-gray-600">
+                            {formatCurrency(property.price)} · {property.sub_city || 'No sub city'} · {property.property_type} for {property.listing_type === 'rent' ? 'rent' : 'sale'}
+                          </p>
+                        </div>
+                        <span className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${badge.className}`}>
+                          {badge.text}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Link href={`/dashboard/rs/listings/${property.id}`}>
+                          <Button size="sm" variant="outline">Edit details</Button>
+                        </Link>
+                        <ListingActions propertyId={property.id} status={property.status} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          <section className="rounded-lg border p-6">
+            <h2 className="text-2xl font-bold mb-1">Company profile</h2>
+            <p className="text-sm text-gray-600 mb-5">
+              Buyers see this on your public profile page: <Link href={`/agents/${user.id}`} className="underline">{rs.agency || 'your company'}</Link>.
+            </p>
+            <RsProfileForm
+              initial={{
+                agency: rs.agency || '',
+                bio: rs.bio || '',
+                license_number: rs.license_number || '',
+                certificate_no: rs.certificate_no || '',
+                certificate_issuer: rs.certificate_issuer || '',
+                phone: user.phone || '',
+                total_sites: Number(rs.total_sites || 0),
+                completed_sales: Number(rs.completed_sales || 0),
+                developing_sites: Number(rs.developing_sites || 0),
+              }}
+            />
+          </section>
+        </div>
+
+        <div className="space-y-4">
+          <RsMetricsBox
+            active={active}
+            total={Number(rs.total_sites || 0)}
+            completed={Number(rs.completed_sales || 0)}
+            developing={Number(rs.developing_sites || 0)}
+          />
+          <div className="rounded-lg border p-4 text-sm">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Eligibility papers</h2>
+            <dl className="mt-3 space-y-1.5 text-gray-700">
+              <div><dt className="inline text-gray-500">License: </dt><dd className="inline">{rs.license_number || 'Not given'}</dd></div>
+              <div><dt className="inline text-gray-500">Certificate: </dt><dd className="inline">{rs.certificate_no || 'Not given'}</dd></div>
+              <div><dt className="inline text-gray-500">Issued by: </dt><dd className="inline">{rs.certificate_issuer || 'Not given'}</dd></div>
+            </dl>
+            {rs.certificate_url && (
+              <a href={rs.certificate_url} target="_blank" rel="noreferrer" className="mt-3 inline-block text-sm font-medium underline">
+                Open certificate file
+              </a>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

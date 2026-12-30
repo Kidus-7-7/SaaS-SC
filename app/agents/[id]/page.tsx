@@ -7,6 +7,7 @@ import { getSessionUser } from '@/lib/auth';
 import { PropertyCard } from '@/components/property-card';
 import { Stars } from '@/components/agent/stars';
 import { ReviewForm } from '@/components/agent/review-form';
+import { RsMetricsBox } from '@/components/rs/metrics-box';
 
 export default async function AgentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -27,17 +28,32 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
           </div>
         )}
         <div>
-          <h1 className="text-2xl font-bold">{agent.full_name}</h1>
-          <p className="text-gray-600">{agent.agency}</p>
+          <h1 className="text-2xl font-bold">{agent.role === 'rs' ? agent.agency || agent.full_name : agent.full_name}</h1>
+          <p className="text-gray-600">
+            {agent.role === 'rs' ? `Contact: ${agent.full_name}` : agent.agency}
+          </p>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-gray-700">
             <Stars rating={agent.rating} />
             {agent.review_count > 0
               ? `${agent.rating} out of 5 · ${agent.review_count} ${agent.review_count === 1 ? 'review' : 'reviews'}`
               : 'No review yet'}
           </p>
-          <p className="text-sm text-green-700 flex items-center gap-1 mt-1">
-            <BadgeCheck className="h-4 w-4" /> Verified agent · License {agent.license_number}
-          </p>
+          {agent.role === 'rs' ? (
+            <div className="mt-1 space-y-1 text-sm text-gray-700">
+              <p className="text-green-700 flex items-center gap-1">
+                <BadgeCheck className="h-4 w-4" /> Real Estate (RS) company · License {agent.license_number || 'not given'}
+              </p>
+              {agent.certificate_no && (
+                <p className="text-xs text-gray-500">
+                  Eligibility certificate {agent.certificate_no}{agent.certificate_issuer ? `, issued by ${agent.certificate_issuer}` : ''}
+                </p>
+              )}
+            </div>
+          ) : (
+            <p className="text-sm text-green-700 flex items-center gap-1 mt-1">
+              <BadgeCheck className="h-4 w-4" /> Verified agent · License {agent.license_number}
+            </p>
+          )}
           <p className="mt-3 text-gray-700 max-w-2xl">{agent.bio}</p>
           <div className="mt-4 flex flex-wrap gap-4 text-sm text-gray-600">
             {agent.email && <a href={`mailto:${agent.email}`} className="flex items-center gap-1 hover:underline"><Mail className="h-4 w-4" />{agent.email}</a>}
@@ -73,6 +89,16 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
         </section>
 
         <div>
+          {agent.role === 'rs' && (
+            <div className="mb-6">
+              <RsMetricsBox
+                active={Number(agent.listings || 0)}
+                total={Number(agent.total_sites || 0)}
+                completed={Number(agent.completed_sales || 0)}
+                developing={Number(agent.developing_sites || 0)}
+              />
+            </div>
+          )}
           {!user ? (
             <div className="rounded-lg border p-5">
               <h3 className="font-semibold">Worked with {agent.full_name.split(' ')[0]}?</h3>

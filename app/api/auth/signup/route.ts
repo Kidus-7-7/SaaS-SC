@@ -1,22 +1,47 @@
 import { NextResponse } from 'next/server';
-import { createUser, findUserByEmail, findUserByPhone, deleteUser, updateUserPhone } from '@/lib/db';
+import { createUser, findUserByEmail, findUserByPhone, deleteUser, updateUserFields } from '@/lib/db';
 import { sendPhoneCode, keepPhoneCode } from '@/lib/auth';
 import { normalizePhone } from '@/lib/utils/phone';
 import { sendEmail } from '@/lib/email';
 import { smsConfigured } from '@/lib/sms';
+import { saveUpload } from '@/lib/uploads';
+
+const CERT_EXTS = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
+const MAX_CERT_BYTES = 6 * 1024 * 1024;
+
+function count(value: unknown, label: string) {
+  const text = String(value ?? '').trim();
+  if (text === '') return { ok: false as const, error: `Enter the number of ${label}.` };
+  const n = Number(text);
+  if (!Number.isFinite(n) || n < 0 || !Number.isInteger(n)) {
+    return { ok: false as const, error: `The number of ${label} must be a whole number, 0 or more.` };
+  }
+  return { ok: true as const, value: n };
+}
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const email = String(body.email || '').trim().toLowerCase();
-    const password = String(body.password || '');
-    const fullName = String(body.full_name || '').trim();
+    const type = request.headers.get('content-type') || '';
+    const isForm = type.includes('multipart/form-data');
+    const form = isForm ? await request.formData() : null;
+    const body: Record<string, any> = isForm ? {} : await request.json();
+    const field = (key: string) => {
+      if (form) {
+        const value = form.get(key);
+        return value instanceof File ? '' : String(value ?? '');
+      }
+      return String(body[key] ?? '');
+    };
+
+    const email = field('email').trim().toLowerCase();
+    const password = field('password');
+    const fullName = field('full_name').trim();
 
     if (!email || !email.includes('@')) return NextResponse.json({ error: 'Enter a valid email address.' }, { status: 400 });
     if (password.length < 6) return NextResponse.json({ error: 'The password must have at least 6 characters.' }, { status: 400 });
     if (!fullName) return NextResponse.json({ error: 'Enter your full name.' }, { status: 400 });
 
-    const phoneInput = String(body.phone || '').trim();
+    const phoneInput = field('phone').trim();
     if (!phoneInput) return NextResponse.json({ error: 'Enter your mobile number.' }, { status: 400 });
     const phone = normalizePhone(phoneInput);
     if (!phone) {
@@ -38,12 +63,74 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'This phone number is already used by another account.' }, { status: 409 });
     }
 
+    // A Real Estate (RS) account must give its papers and its company figures.
+    const wantsRs = field('role') === 'rs';
+    let rs: {
+      agency: string; bio: string; license_number: string; certificate_no: string;
+      certificate_issuer: string; certificate_url?: string;
+      total_sites: number; active_sites: number; completed_sales: number; developing_sites: number;
+    } | null = null;
+
+    if (wantsRs) {
+      const agency = field('agency').trim();
+      const bio = field('bio').trim();
+      const license = field('license_number').trim();
+      const certNo = field('certificate_no').trim();
+      const issuer = field('certificate_issuer').trim();
+      const missing: string[] = [];
+      if (!agency) missing.push('company name');
+      if (bio.length < 20) missing.push('company background (at least 20 characters)');
+      if (!license) missing.push('license number');
+      if (!certNo) missing.push('certificate number');
+      if (!issuer) missing.push('who issued the certificate');
+      if (missing.length) {
+        return NextResponse.json({ error: `Please fill in: ${missing.join(', ')}.` }, { status: 400 });
+      }
+
+      const total = count(field('total_sites'), 'total sites');
+      const active = count(field('active_sites'), 'sites with active ads');
+      const sales = count(field('completed_sales'), 'satisfied homeowners or completed sales');
+      const developing = count(field('developing_sites'), 'sites under development');
+      for (const item of [total, active, sales, developing]) {
+        if (!item.ok) return NextResponse.json({ error: item.error }, { status: 400 });
+      }
+
+      // The eligibility certificate: a scan or photo of the license paper.
+      let certificateUrl: string | undefined = existing?.certificate_url ?? undefined;
+      if (form) {
+        const cert = form.get('certificate');
+        if (cert instanceof File && cert.size > 0) {
+          if (cert.size > MAX_CERT_BYTES) {
+            return NextResponse.json({ error: 'The certificate file is too big. Keep it under 6 MB.' }, { status: 400 });
+          }
+          const saved = await saveUpload(cert, CERT_EXTS);
+          if (!saved) {
+            return NextResponse.json({ error: 'The certificate must be a JPG, PNG, WebP or PDF file.' }, { status: 400 });
+          }
+          certificateUrl = saved.url;
+        }
+      }
+      if (!certificateUrl) {
+        return NextResponse.json(
+          { error: 'Attach your eligibility certificate (license paper) as a JPG, PNG, WebP or PDF file.' },
+          { status: 400 },
+        );
+      }
+
+      rs = {
+        agency, bio, license_number: license, certificate_no: certNo, certificate_issuer: issuer,
+        certificate_url: certificateUrl,
+        total_sites: (total as any).value, active_sites: (active as any).value,
+        completed_sales: (sales as any).value, developing_sites: (developing as any).value,
+      };
+    }
+
     // A sign up that stopped before the code was entered starts again here.
     let userId = existing?.id ?? '';
     if (existing) {
-      updateUserPhone(existing.id, phone);
+      updateUserFields(existing.id, { phone, ...(rs ?? {}) });
     } else {
-      const role = body.role === 'agent' ? 'agent' : 'user';
+      const role = wantsRs ? 'rs' : body.role === 'agent' ? 'agent' : 'user';
       const user = createUser({
         email,
         full_name: fullName,
@@ -52,6 +139,7 @@ export async function POST(request: Request) {
         role,
         email_verified: false,
         phone_verified: false,
+        ...(rs ?? {}),
       });
       if (!user) return NextResponse.json({ error: 'Could not create the account.' }, { status: 500 });
       userId = user.id;

@@ -1,5 +1,5 @@
 import Image from 'next/image';
-import { getSessionUser } from '@/lib/auth';
+import { getSessionUser, canPublishAds } from '@/lib/auth';
 import { listAllAds, stats } from '@/lib/db';
 import { AdRequestForm } from '@/components/advertise/ad-request-form';
 
@@ -51,7 +51,7 @@ export default async function AdvertisePage() {
       <div className="mt-10 grid grid-cols-1 lg:grid-cols-2 gap-8">
         <div>
           <h2 className="text-xl font-semibold mb-3">Book a slot</h2>
-          <AdRequestForm loggedIn={Boolean(user)} />
+          <AdRequestForm loggedIn={Boolean(user)} allowed={canPublishAds(user)} />
           <div className="mt-6 rounded-lg border p-5">
             <h3 className="font-semibold">Current sponsors</h3>
             <div className="mt-3 space-y-3">

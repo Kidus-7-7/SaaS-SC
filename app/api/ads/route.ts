@@ -1,11 +1,17 @@
 import { NextResponse } from 'next/server';
-import { getSessionUser } from '@/lib/auth';
+import { getSessionUser, canPublishAds } from '@/lib/auth';
 import { createAd } from '@/lib/db';
 import { AD_TYPE_VALUES } from '@/lib/utils/ads';
 
 export async function POST(request: Request) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: 'Log in to book an ad.' }, { status: 401 });
+  if (!canPublishAds(user)) {
+    return NextResponse.json(
+      { error: 'Only Real Estate (RS) company accounts and admins can book ads. Sign up as a Real Estate company to book a slot.' },
+      { status: 403 },
+    );
+  }
 
   const body = await request.json();
   const advertiser = String(body.advertiser || '').trim();

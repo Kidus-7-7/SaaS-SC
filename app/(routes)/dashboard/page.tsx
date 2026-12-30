@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { getSessionUser } from '@/lib/auth';
+import { getSessionUser, canPublishAds } from '@/lib/auth';
 import {
   listProperties,
   listInquiriesForUser,
@@ -22,6 +22,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   if (!user) redirect('/login');
 
   const sp = await searchParams;
+  // A Real Estate (RS) account has its own dashboard.
+  if (user.role === 'rs') redirect(sp.submitted ? '/dashboard/rs?submitted=1' : '/dashboard/rs');
+  const canPost = canPublishAds(user);
   const unique = Array.from(
     new Map(
       [...listProperties({ ownerId: user.id, status: 'all' }), ...listProperties({ agentId: user.id, status: 'all' })].map((p: any) => [p.id, p])
@@ -43,7 +46,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <p className="text-gray-600 mt-1 capitalize">{user.role} account · {user.email}</p>
         </div>
         <div className="flex gap-2">
-          <Link href="/sell"><Button>Add a listing</Button></Link>
+          {canPost && <Link href="/sell"><Button>Add a listing</Button></Link>}
           <Link href="/analytics"><Button variant="outline">Analytics</Button></Link>
         </div>
       </div>
@@ -76,8 +79,16 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         {unique.length === 0 ? (
           <div className="rounded-lg border p-10 text-center">
             <p className="font-medium">You have no listing yet.</p>
-            <p className="text-gray-600 mt-1">Add your first property and reach buyers across Ethiopia.</p>
-            <Link href="/sell" className="inline-block mt-4"><Button>List a property</Button></Link>
+            {canPost ? (
+              <>
+                <p className="text-gray-600 mt-1">Add your first property and reach buyers across Ethiopia.</p>
+                <Link href="/sell" className="inline-block mt-4"><Button>List a property</Button></Link>
+              </>
+            ) : (
+              <p className="text-gray-600 mt-1">
+                Only Real Estate (RS) company accounts and admins can publish ads. Agent accounts cannot publish ads.
+              </p>
+            )}
           </div>
         ) : (
           <div className="space-y-3">

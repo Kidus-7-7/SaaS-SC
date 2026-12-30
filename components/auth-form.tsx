@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 
 export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
   const router = useRouter();
@@ -17,19 +18,25 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
   const [delivery, setDelivery] = useState<'sms' | 'email'>('sms');
   const [pendingPhone, setPendingPhone] = useState('');
   const [pendingEmail, setPendingEmail] = useState('');
+  const [role, setRole] = useState('user');
+  const isRs = mode === 'signup' && role === 'rs';
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setLoading(true);
     setError(null);
     setNotice(null);
-    const body = Object.fromEntries(new FormData(e.currentTarget).entries());
+    const formData = new FormData(e.currentTarget);
+    const body = Object.fromEntries(formData.entries());
 
-    const res = await fetch(mode === 'login' ? '/api/auth/login' : '/api/auth/signup', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    // A Real Estate sign up sends files, so it goes as form data. Login stays JSON.
+    const res = mode === 'signup'
+      ? await fetch('/api/auth/signup', { method: 'POST', body: formData })
+      : await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
     const json = await res.json();
     setLoading(false);
 
@@ -205,10 +212,85 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
           {mode === 'signup' && (
             <div>
               <Label htmlFor="role">I am signing up as</Label>
-              <select id="role" name="role" defaultValue="user" className="mt-1 rounded-md border p-2 w-full">
+              <select
+                id="role"
+                name="role"
+                value={role}
+                onChange={(event) => setRole(event.target.value)}
+                className="mt-1 rounded-md border p-2 w-full"
+              >
                 <option value="user">A buyer, renter or owner</option>
                 <option value="agent">A real estate agent</option>
+                <option value="rs">A Real Estate company (RS account)</option>
               </select>
+              <p className="mt-1 text-xs text-gray-500">
+                Only Real Estate (RS) accounts and admins can publish ads and listings.
+              </p>
+            </div>
+          )}
+          {isRs && (
+            <div className="space-y-4 rounded-lg border bg-gray-50 p-4">
+              <div>
+                <h2 className="font-semibold">Real Estate company registration</h2>
+                <p className="text-xs text-gray-600 mt-1">
+                  Tell us about your company. We ask for your license papers and your company figures.
+                </p>
+              </div>
+              <div>
+                <Label htmlFor="agency">Company name</Label>
+                <Input id="agency" name="agency" required />
+              </div>
+              <div>
+                <Label htmlFor="bio">Company background</Label>
+                <Textarea
+                  id="bio"
+                  name="bio"
+                  required
+                  minLength={20}
+                  placeholder="What your company does, how long it has worked, and the areas it serves."
+                />
+              </div>
+              <div className="grid sm:grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="license_number">License number</Label>
+                  <Input id="license_number" name="license_number" required />
+                </div>
+                <div>
+                  <Label htmlFor="certificate_issuer">Who issued the certificate</Label>
+                  <Input id="certificate_issuer" name="certificate_issuer" required placeholder="e.g. Addis Ababa City Trade Bureau" />
+                </div>
+                <div>
+                  <Label htmlFor="certificate_no">Certificate number</Label>
+                  <Input id="certificate_no" name="certificate_no" required />
+                </div>
+                <div>
+                  <Label htmlFor="certificate">Eligibility certificate file</Label>
+                  <Input id="certificate" name="certificate" type="file" accept="image/*,application/pdf" required />
+                  <p className="mt-1 text-xs text-gray-500">A photo or scan of the license paper. JPG, PNG, WebP or PDF, up to 6 MB.</p>
+                </div>
+              </div>
+              <div>
+                <p className="text-sm font-medium">Company figures</p>
+                <p className="text-xs text-gray-500 mb-2">Type 0 if the figure is zero.</p>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="total_sites">Total number of sites</Label>
+                    <Input id="total_sites" name="total_sites" type="number" min={0} step={1} required />
+                  </div>
+                  <div>
+                    <Label htmlFor="active_sites">Sites with active ads</Label>
+                    <Input id="active_sites" name="active_sites" type="number" min={0} step={1} required />
+                  </div>
+                  <div>
+                    <Label htmlFor="completed_sales">Satisfied homeowners / completed sales</Label>
+                    <Input id="completed_sales" name="completed_sales" type="number" min={0} step={1} required />
+                  </div>
+                  <div>
+                    <Label htmlFor="developing_sites">Sites under development</Label>
+                    <Input id="developing_sites" name="developing_sites" type="number" min={0} step={1} required />
+                  </div>
+                </div>
+              </div>
             </div>
           )}
           {error && <p className="text-sm text-red-600">{error}</p>}

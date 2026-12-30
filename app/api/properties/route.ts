@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSessionUser } from '@/lib/auth';
+import { getSessionUser, canPublishAds } from '@/lib/auth';
 import { createProperty, listProperties } from '@/lib/db';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -45,6 +45,12 @@ async function saveImages(files: File[]) {
 export async function POST(request: Request) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: 'Log in to publish a listing.' }, { status: 401 });
+  if (!canPublishAds(user)) {
+    return NextResponse.json(
+      { error: 'Only Real Estate (RS) company accounts and admins can publish ads. Sign up as a Real Estate company to post listings.' },
+      { status: 403 },
+    );
+  }
 
   const form = await request.formData();
   const text = (key: string) => String(form.get(key) || '').trim();
@@ -90,7 +96,7 @@ export async function POST(request: Request) {
     // The exact point the owner put on the map. Empty means the centre of the sub city.
     latitude: Number(text('latitude')) || undefined,
     longitude: Number(text('longitude')) || undefined,
-    featured: user.role === 'agent' || user.role === 'admin',
+    featured: user.role === 'rs' || user.role === 'admin',
   });
 
   return NextResponse.json({ property });

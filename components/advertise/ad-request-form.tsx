@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { AD_TYPES } from '@/lib/utils/ads';
 
-export function AdRequestForm({ loggedIn }: { loggedIn: boolean }) {
+export function AdRequestForm({ loggedIn, allowed }: { loggedIn: boolean; allowed: boolean }) {
   const router = useRouter();
   const [adType, setAdType] = useState('');
   const [error, setError] = useState('');
@@ -38,7 +38,16 @@ export function AdRequestForm({ loggedIn }: { loggedIn: boolean }) {
   if (!loggedIn) {
     return (
       <div className="rounded-lg border p-5 text-sm text-gray-700">
-        <a href="/login" className="font-medium underline">Log in</a> or <a href="/signup" className="font-medium underline">create a business account</a> to book a slot.
+        <a href="/login" className="font-medium underline">Log in</a> or <a href="/signup" className="font-medium underline">create a Real Estate (RS) company account</a> to book a slot.
+      </div>
+    );
+  }
+
+  if (!allowed) {
+    return (
+      <div className="rounded-lg border p-5 text-sm text-gray-700">
+        Only Real Estate (RS) company accounts and admins can book ads. Your account cannot book a slot.{' '}
+        <a href="/signup" className="font-medium underline">Sign up as a Real Estate company</a>.
       </div>
     );
   }

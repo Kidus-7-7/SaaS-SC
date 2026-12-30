@@ -31,7 +31,9 @@ export default function AgentsPage() {
               <div>
                 <h2 className="font-semibold">{agent.full_name}</h2>
                 <p className="text-sm text-gray-600">{agent.agency}</p>
-                <p className="text-xs text-green-700 flex items-center gap-1 mt-1"><BadgeCheck className="h-3 w-3" /> Verified agent</p>
+                <p className="text-xs text-green-700 flex items-center gap-1 mt-1">
+                  <BadgeCheck className="h-3 w-3" /> {agent.role === 'rs' ? 'Real Estate (RS) company' : 'Verified agent'}
+                </p>
                 <p className="mt-1 flex items-center gap-1 text-xs text-gray-600">
                   <Stars rating={agent.rating} />
                   {agent.review_count > 0
@@ -61,8 +63,12 @@ export default function AgentsPage() {
         <div>
           <h2 className="font-semibold">Are you an agent?</h2>
           <p className="text-sm text-gray-600">Create a profile, get a verified badge and see how buyers find you.</p>
+          <p className="text-sm text-gray-600">A Real Estate company (RS) account can also publish ads and listings.</p>
         </div>
-        <Link href="/signup"><Button>Join as an agent</Button></Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/signup"><Button>Join as an agent</Button></Link>
+          <Link href="/signup"><Button variant="outline">Join as a Real Estate company</Button></Link>
+        </div>
       </div>
     </div>
   );

@@ -234,7 +234,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
 
         <aside className="space-y-6">
           <div className="rounded-lg border p-5">
-            <h2 className="font-semibold mb-1">Listing agent</h2>
+            <h2 className="font-semibold mb-1">{property.agent_role === 'rs' ? 'Real Estate company' : 'Listing agent'}</h2>
             {property.agent_name ? (
               <div className="flex items-center gap-3 mt-3">
                 {property.agent_avatar ? (

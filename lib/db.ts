@@ -263,6 +263,14 @@ function migrate(db: DatabaseSync) {
   const propertyCols = (db.prepare('PRAGMA table_info(properties)').all() as Row[]).map((c) => String(c.name));
   if (!propertyCols.includes('tour_rooms')) db.exec("ALTER TABLE properties ADD COLUMN tour_rooms TEXT DEFAULT '[]'");
 
+  // Real Estate (RS) accounts: eligibility papers and company figures from sign up.
+  for (const col of ['certificate_no', 'certificate_issuer', 'certificate_url']) {
+    if (!userCols.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} TEXT`);
+  }
+  for (const col of ['total_sites', 'active_sites', 'completed_sales', 'developing_sites']) {
+    if (!userCols.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 0`);
+  }
+
   const existing = db.prepare('SELECT COUNT(*) AS n FROM users').get() as Row;
   if (Number(existing.n) === 0) seed(db);
 
@@ -679,7 +687,7 @@ export function getProperty(id: string, opts: { track?: boolean; viewerId?: stri
   const row = db.prepare(`
     SELECT p.*, u.full_name AS agent_name, u.avatar_url AS agent_avatar, u.phone AS agent_phone,
            u.email AS agent_email, u.agency AS agent_agency, u.license_number AS agent_license,
-           u.bio AS agent_bio, u.id AS agent_user_id
+           u.bio AS agent_bio, u.id AS agent_user_id, u.role AS agent_role
     FROM properties p LEFT JOIN users u ON u.id = p.agent_id
     WHERE p.id = ?`).get(id) as Row | undefined;
   if (!row) return null;
@@ -701,7 +709,8 @@ export function createProperty(input: {
   const db = getDb();
   const id = randomUUID();
   const owner = db.prepare('SELECT id, role FROM users WHERE id = ?').get(input.owner_id) as Row | undefined;
-  const agentId = owner && owner.role === 'agent' ? owner.id : null;
+  // A company account (rs) and an agent both show as the lister on the listing.
+  const agentId = owner && (owner.role === 'agent' || owner.role === 'rs') ? owner.id : null;
   // Place the listing on the map: its own point, or the centre of its sub city.
   const point = coordsFor({
     id,
@@ -728,14 +737,40 @@ export function setPropertyStatus(id: string, status: string) {
   return getProperty(id);
 }
 
+/** Change the details of a listing. The owner and an admin may do this. */
+export function updatePropertyFields(id: string, fields: {
+  title?: string; description?: string; property_type?: string; listing_type?: string;
+  price?: number; bedrooms?: number; bathrooms?: number; area_sqm?: number;
+  address?: string; sub_city?: string; city?: string; features?: string[];
+}) {
+  const db = getDb();
+  const sets: string[] = [];
+  const args: any[] = [];
+  const text = (key: 'title' | 'description' | 'property_type' | 'listing_type' | 'address' | 'sub_city' | 'city') => {
+    if (fields[key] !== undefined) { sets.push(`${key} = ?`); args.push(fields[key]); }
+  };
+  const number = (key: 'price' | 'bedrooms' | 'bathrooms' | 'area_sqm') => {
+    if (fields[key] !== undefined) { sets.push(`${key} = ?`); args.push(fields[key]); }
+  };
+  text('title'); text('description'); text('property_type'); text('listing_type');
+  text('address'); text('sub_city'); text('city');
+  number('price'); number('bedrooms'); number('bathrooms'); number('area_sqm');
+  if (fields.features !== undefined) { sets.push('features = ?'); args.push(JSON.stringify(fields.features)); }
+  if (!sets.length) return getProperty(id);
+  sets.push("updated_at = datetime('now')");
+  db.prepare(`UPDATE properties SET ${sets.join(', ')} WHERE id = ?`).run(...args, id);
+  return getProperty(id);
+}
+
 export function listAgents() {
   const db = getDb();
   const rows = db.prepare(`
-    SELECT u.id, u.full_name, u.email, u.phone, u.agency, u.bio, u.avatar_url, u.license_number,
+    SELECT u.id, u.full_name, u.email, u.phone, u.agency, u.bio, u.avatar_url, u.license_number, u.role,
+           u.total_sites, u.active_sites, u.completed_sales, u.developing_sites,
            (SELECT COUNT(*) FROM properties p WHERE p.agent_id = u.id AND p.status = 'available') AS listings,
            (SELECT AVG(r.rating) FROM agent_reviews r WHERE r.agent_id = u.id) AS rating,
            (SELECT COUNT(*) FROM agent_reviews r WHERE r.agent_id = u.id) AS review_count
-    FROM users u WHERE u.role = 'agent' ORDER BY listings DESC`).all() as Row[];
+    FROM users u WHERE u.role IN ('agent', 'rs') ORDER BY (u.role = 'rs') DESC, listings DESC`).all() as Row[];
   return rows.map((row) => ({
     ...row,
     rating: row.rating === null ? null : Math.round(Number(row.rating) * 10) / 10,
@@ -746,11 +781,12 @@ export function listAgents() {
 export function getAgent(id: string): Record<string, any> | null {
   const db = getDb();
   const row = db.prepare(`
-    SELECT u.id, u.full_name, u.email, u.phone, u.agency, u.bio, u.avatar_url, u.license_number, u.created_at,
+    SELECT u.id, u.full_name, u.email, u.phone, u.agency, u.bio, u.avatar_url, u.license_number, u.created_at, u.role,
+      u.certificate_no, u.certificate_issuer, u.total_sites, u.active_sites, u.completed_sales, u.developing_sites,
       (SELECT COUNT(*) FROM properties p WHERE p.agent_id = u.id AND p.status = 'available') AS listings,
       (SELECT AVG(r.rating) FROM agent_reviews r WHERE r.agent_id = u.id) AS rating,
       (SELECT COUNT(*) FROM agent_reviews r WHERE r.agent_id = u.id) AS review_count
-    FROM users u WHERE u.id = ? AND u.role = 'agent'`).get(id) as Row | undefined;
+    FROM users u WHERE u.id = ? AND u.role IN ('agent', 'rs')`).get(id) as Row | undefined;
   if (!row) return null;
   return {
     ...row,
@@ -1163,19 +1199,42 @@ export function findUserById(id: string) {
 export function createUser(input: {
   email: string; full_name: string; password: string; phone?: string; role?: string;
   email_verified?: boolean; phone_verified?: boolean;
+  agency?: string; license_number?: string; bio?: string;
+  certificate_no?: string; certificate_issuer?: string; certificate_url?: string;
+  total_sites?: number; active_sites?: number; completed_sales?: number; developing_sites?: number;
 }) {
   const db = getDb();
   const id = randomUUID();
-  db.prepare('INSERT INTO users (id, email, full_name, phone, password_hash, role, email_verified, phone_verified) VALUES (?,?,?,?,?,?,?,?)')
+  db.prepare(`INSERT INTO users
+    (id, email, full_name, phone, password_hash, role, email_verified, phone_verified,
+     agency, license_number, bio, certificate_no, certificate_issuer, certificate_url,
+     total_sites, active_sites, completed_sales, developing_sites)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(
       id, input.email.toLowerCase(), input.full_name, input.phone ?? null, hashPassword(input.password),
       input.role ?? 'user', input.email_verified === false ? 0 : 1, input.phone_verified === false ? 0 : 1,
+      input.agency ?? null, input.license_number ?? null, input.bio ?? null,
+      input.certificate_no ?? null, input.certificate_issuer ?? null, input.certificate_url ?? null,
+      input.total_sites ?? 0, input.active_sites ?? 0, input.completed_sales ?? 0, input.developing_sites ?? 0,
     );
   return findUserById(id);
 }
 
 export function updateUserPhone(userId: string, phone: string) {
   getDb().prepare('UPDATE users SET phone = ? WHERE id = ?').run(phone, userId);
+}
+
+/** Change the company details or the figures of a Real Estate (RS) account. */
+export function updateUserFields(userId: string, fields: Record<string, string | number | null>) {
+  const allowed = [
+    'full_name', 'phone', 'agency', 'license_number', 'bio',
+    'certificate_no', 'certificate_issuer', 'certificate_url',
+    'total_sites', 'active_sites', 'completed_sales', 'developing_sites',
+  ];
+  const keys = Object.keys(fields).filter((key) => allowed.includes(key));
+  if (!keys.length) return;
+  getDb().prepare(`UPDATE users SET ${keys.map((key) => `${key} = ?`).join(', ')} WHERE id = ?`)
+    .run(...keys.map((key) => fields[key]), userId);
 }
 
 export function markEmailVerified(userId: string) {

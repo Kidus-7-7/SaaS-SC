@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Building2, Menu, X, MessageSquare, LayoutDashboard } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
-export type NavUser = { id: string; full_name: string; role: 'user' | 'agent' | 'admin' } | null;
+export type NavUser = { id: string; full_name: string; role: 'user' | 'agent' | 'rs' | 'admin' } | null;
 
 const links = [
   { href: '/properties/list/buy', label: 'Buy' },
@@ -65,8 +65,8 @@ export function Nav({ user }: { user: NavUser }) {
                 <Link href="/messages" className="px-3 py-2 rounded-full text-[13px] font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900">
                   Messages
                 </Link>
-                <Link href="/dashboard" className="px-3 py-2 rounded-full text-[13px] font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900">
-                  Dashboard
+                <Link href={user.role === 'rs' ? '/dashboard/rs' : '/dashboard'} className="px-3 py-2 rounded-full text-[13px] font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900">
+                  {user.role === 'rs' ? 'RS Dashboard' : 'Dashboard'}
                 </Link>
                 {user.role === 'admin' && (
                   <Link href="/admin" className="px-3 py-2 rounded-full text-[13px] font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900">
@@ -120,8 +120,8 @@ export function Nav({ user }: { user: NavUser }) {
             <div className="pt-2 mt-2 border-t border-black/5 space-y-1">
               {user ? (
                 <>
-                  <Link href="/dashboard" onClick={() => setOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-xl text-base hover:bg-gray-100">
-                    <LayoutDashboard className="h-4 w-4" /> Dashboard
+                  <Link href={user.role === 'rs' ? '/dashboard/rs' : '/dashboard'} onClick={() => setOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-xl text-base hover:bg-gray-100">
+                    <LayoutDashboard className="h-4 w-4" /> {user.role === 'rs' ? 'RS Dashboard' : 'Dashboard'}
                   </Link>
                   <Link href="/messages" onClick={() => setOpen(false)} className="flex items-center gap-2 px-3 py-2 rounded-xl text-base hover:bg-gray-100">
                     <MessageSquare className="h-4 w-4" /> Messages

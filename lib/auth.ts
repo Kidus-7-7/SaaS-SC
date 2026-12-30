@@ -134,7 +134,7 @@ export type SessionUser = {
   id: string;
   email: string;
   full_name: string;
-  role: 'user' | 'agent' | 'admin';
+  role: 'user' | 'agent' | 'rs' | 'admin';
   phone?: string | null;
   agency?: string | null;
   avatar_url?: string | null;
@@ -154,6 +154,11 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   if (!user) return null;
   return user as SessionUser;
 });
+
+/** Only a Real Estate (RS) account or an admin may publish an ad or a listing. */
+export function canPublishAds(user: { role?: string } | null | undefined) {
+  return user?.role === 'rs' || user?.role === 'admin';
+}
 
 export function assertLogin(email: string, password: string) {
   const user = findUserByEmail(email);
