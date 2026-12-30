@@ -160,6 +160,28 @@ async function main() {
     return '404 as expected';
   });
 
+  await check('RS sign up needs the eligibility certificate', async () => {
+    const form = new FormData();
+    form.set('email', 'rs-check@example.com');
+    form.set('password', 'phone12345');
+    form.set('full_name', 'RS Check');
+    form.set('phone', '0911777888');
+    form.set('role', 'rs');
+    form.set('agency', 'RS Check PLC');
+    form.set('bio', 'We sell apartments in Addis Ababa for the QA bot.');
+    form.set('license_number', 'LIC-QA');
+    form.set('certificate_no', 'CERT-QA');
+    form.set('certificate_issuer', 'QA office');
+    form.set('total_sites', '3');
+    form.set('active_sites', '1');
+    form.set('completed_sales', '5');
+    form.set('developing_sites', '1');
+    const res = await visit('/api/auth/signup', { method: 'POST', body: form });
+    expect(res.status === 400, `returned ${res.status}`);
+    expect(/certificate/i.test(res.text), 'the message does not mention the certificate');
+    return '400 with a clear message';
+  });
+
   await check('Old link /buy goes to the buy list', async () => {
     const res = await visit('/buy');
     expect([301, 302, 307, 308].includes(res.status), `returned ${res.status}`);
@@ -374,10 +396,20 @@ async function main() {
 
   // --- Pages that need a login --------------------------------------------
   setGroup('Private pages');
-  // The sell page is open on purpose: it sends people to the login page when they submit.
-  await check('/sell opens for everyone', async () => {
-    pageIsHealthy(await visit('/sell'), '/sell');
-    return 'loaded, login is asked on submit';
+  await check('/sell needs a login', async () => {
+    const res = await visit('/sell');
+    expect([302, 303, 307, 308].includes(res.status), `returned ${res.status} with no login`);
+    expect(res.location.includes('/login'), `went to ${res.location}`);
+    return `sent to ${res.location}`;
+  });
+
+  await check('An agent cannot open the ad form', async () => {
+    expect(jars.agent, 'agent did not log in');
+    const res = await visit('/sell', { jar: jars.agent });
+    pageIsHealthy(res, '/sell for an agent');
+    expect(/Real Estate \(RS\) accounts only/.test(res.text), 'the RS-only message is missing');
+    expect(!/Submit for review/.test(res.text), 'the ad form is open to an agent');
+    return 'RS-only message shown';
   });
 
   for (const page of ['/dashboard', '/messages', '/analytics']) {
@@ -519,7 +551,21 @@ async function main() {
   if (WRITE) {
     setGroup('Write test (--write)');
     let createdId = null;
-    await check('Agent can publish a test listing', async () => {
+    await check('An agent cannot publish a listing', async () => {
+      const form = new FormData();
+      form.set('title', `QA agent listing ${Date.now()}`);
+      form.set('description', 'This listing must not be created.');
+      form.set('property_type', 'apartment');
+      form.set('listing_type', 'rent');
+      form.set('price', '12345');
+      form.set('sub_city', 'Bole');
+      const res = await visit('/api/properties', { method: 'POST', body: form, jar: jars.agent });
+      expect(res.status === 403, `returned ${res.status}`);
+      expect(!res.json?.property, 'the listing was created');
+      return '403 as expected';
+    });
+
+    await check('Admin can publish a test listing', async () => {
       const form = new FormData();
       form.set('title', `QA test listing ${Date.now()}`);
       form.set('description', 'This listing is made and removed by the QA bot.');
@@ -527,7 +573,7 @@ async function main() {
       form.set('listing_type', 'rent');
       form.set('price', '12345');
       form.set('sub_city', 'Bole');
-      const res = await visit('/api/properties', { method: 'POST', body: form, jar: jars.agent });
+      const res = await visit('/api/properties', { method: 'POST', body: form, jar: jars.admin });
       expect(res.status === 200, `returned ${res.status}`);
       createdId = res.json?.property?.id;
       expect(createdId, 'no listing id came back');

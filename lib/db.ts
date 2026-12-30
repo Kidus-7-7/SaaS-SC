@@ -816,10 +816,10 @@ export function listAgentReviews(agentId: string): AgentReview[] {
   return rows.map((row) => ({ ...row, rating: Number(row.rating) })) as AgentReview[];
 }
 
-/** Put a review on an agent. One person has one review for each agent. */
+/** Put a review on an agent or a Real Estate (RS) company. One person has one review for each profile. */
 export function saveAgentReview(input: { agent_id: string; user_id: string; rating: number; body: string }) {
   const db = getDb();
-  const agent = db.prepare("SELECT id FROM users WHERE id = ? AND role = 'agent'").get(input.agent_id) as Row | undefined;
+  const agent = db.prepare("SELECT id FROM users WHERE id = ? AND role IN ('agent', 'rs')").get(input.agent_id) as Row | undefined;
   if (!agent) return { error: 'This agent does not exist.' } as const;
   if (input.agent_id === input.user_id) return { error: 'You cannot review your own profile.' } as const;
 
