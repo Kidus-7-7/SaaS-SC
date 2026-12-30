@@ -11,6 +11,7 @@ import { isRemoteImage } from '@/lib/utils/images';
 import { getSessionUser } from '@/lib/auth';
 import { formatCurrency } from '@/lib/utils/format';
 import { ContactForm } from '@/components/property/contact-form';
+import { AdSlot } from '@/components/ad-slot';
 import { TourVideo } from '@/components/property/tour-video';
 import { Tour360 } from '@/components/property/tour-360';
 import { SaveButton } from '@/components/property/save-button';
@@ -270,6 +271,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ id: s
               </Link>
             </div>
           </div>
+          <AdSlot slot="sidebar" />
         </aside>
       </div>
 
