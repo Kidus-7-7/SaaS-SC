@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { setPropertyStatus, setAdStatus, getProperty, adminOverview, deleteProperty, findUserById, setRsStatus, deleteRsAccount } from '@/lib/db';
+import { setPropertyStatus, setAdStatus, getProperty, getAd, adminOverview, deleteProperty, findUserById, setRsStatus, deleteRsAccount } from '@/lib/db';
+import { adSlotLabel } from '@/lib/utils/ads';
 import { alertMatchingSearches } from '@/lib/alerts';
 import { notifyUser } from '@/lib/notify';
 
@@ -76,7 +77,19 @@ export async function POST(request: Request) {
   }
 
   if (action === 'approve_ad' || action === 'reject_ad') {
-    setAdStatus(id, action === 'approve_ad' ? 'active' : 'rejected');
+    const approved = action === 'approve_ad';
+    setAdStatus(id, approved ? 'active' : 'rejected');
+    // Tell the RS account that booked the ad.
+    const ad = getAd(id);
+    if (ad?.user_id) {
+      void notifyUser(String(ad.user_id), {
+        kind: 'ad_status',
+        subject: approved ? `Your ad is live: ${ad.title}` : `Your ad was not approved: ${ad.title}`,
+        text: approved
+          ? `"${ad.title}" is now showing in the ${adSlotLabel(String(ad.slot))} spot for one month.`
+          : `"${ad.title}" was not approved. Contact support@addisbalebet.com if you have questions.`,
+      }).catch(() => {});
+    }
     return NextResponse.json({ ok: true });
   }
 

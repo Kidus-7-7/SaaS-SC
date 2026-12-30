@@ -2,7 +2,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { redirect } from 'next/navigation';
 import { getSessionUser } from '@/lib/auth';
-import { listProperties, listAdsForUser } from '@/lib/db';
+import { listProperties, listAdsForUser, listNotifications } from '@/lib/db';
 import { chapaConfigured } from '@/lib/chapa';
 import { ListingActions } from '@/components/property/listing-actions';
 import { RsMetricsBox } from '@/components/rs/metrics-box';
@@ -27,6 +27,15 @@ const AD_STATUS_LABEL: Record<string, { text: string; className: string }> = {
   pending: { text: 'Waiting for review', className: 'border-amber-200 bg-amber-50 text-amber-700' },
   active: { text: 'Live', className: 'border-green-200 bg-green-50 text-green-700' },
   rejected: { text: 'Not approved', className: 'border-red-200 bg-red-50 text-red-700' },
+};
+
+const NOTICE_KIND: Record<string, string> = {
+  rs_status: 'Account',
+  listing_status: 'Listing',
+  ad_status: 'Ad',
+  payment: 'Payment',
+  message: 'Message',
+  inquiry: 'Message',
 };
 
 export default async function RsDashboardPage({ searchParams }: { searchParams: Promise<{ submitted?: string; ad_payment?: string }> }) {
@@ -58,6 +67,7 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
   const pending = listings.filter((p) => p.status === 'pending').length;
   const approved = user.rs_status === 'approved';
   const myAds = listAdsForUser(user.id);
+  const notices = listNotifications(user.id, 10);
   const chapaReady = chapaConfigured();
 
   return (
@@ -122,6 +132,29 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
         <div className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-900">
           The payment did not complete. You were not charged. You can try again below.
         </div>
+      )}
+
+      {notices.length > 0 && (
+        <section data-testid="rs-notices">
+          <h2 className="text-2xl font-bold mb-1">Notices</h2>
+          <p className="text-sm text-gray-600 mb-4">
+            Updates about your account, your listings and your ads. We also send them to you by email.
+          </p>
+          <div className="space-y-2">
+            {notices.map((notice: any) => (
+              <div key={notice.id} className="rounded-lg border bg-white p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <p className="font-medium">{notice.subject}</p>
+                  <span className="text-xs text-gray-400 whitespace-nowrap">{String(notice.created_at).slice(0, 16)}</span>
+                </div>
+                <p className="text-sm text-gray-600 whitespace-pre-line mt-1">{notice.body}</p>
+                <span className="mt-2 inline-block rounded-full border px-2.5 py-0.5 text-xs text-gray-600">
+                  {NOTICE_KIND[String(notice.kind)] || 'Notice'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
