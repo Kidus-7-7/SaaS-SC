@@ -9,16 +9,19 @@ export function AdminActions({
   action,
   label,
   variant = 'outline',
+  confirmText,
 }: {
   id: string;
-  action: 'approve_listing' | 'reject_listing' | 'delete_listing' | 'approve_ad' | 'reject_ad' | 'approve_rs' | 'reject_rs';
+  action: 'approve_listing' | 'reject_listing' | 'delete_listing' | 'approve_ad' | 'reject_ad' | 'approve_rs' | 'reject_rs' | 'delete_rs';
   label: string;
   variant?: 'default' | 'outline' | 'destructive';
+  confirmText?: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
 
   const run = async () => {
+    if (confirmText && !confirm(confirmText)) return;
     setBusy(true);
     await fetch('/api/admin', {
       method: 'POST',

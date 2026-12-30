@@ -1106,6 +1106,40 @@ export function deleteProperty(id: string) {
   db.prepare('DELETE FROM properties WHERE id = ?').run(id);
 }
 
+/**
+ * Remove a Real Estate (RS) account and everything it owns: its listings,
+ * saved items, notices, reviews and saved searches. Admins only.
+ */
+export function deleteRsAccount(userId: string) {
+  const db = getDb();
+  const user = db.prepare('SELECT id, role FROM users WHERE id = ?').get(userId) as Row | undefined;
+  if (!user || user.role !== 'rs') return false;
+
+  const props = db.prepare('SELECT id FROM properties WHERE owner_id = ? OR agent_id = ?').all(userId, userId) as Row[];
+  for (const p of props) {
+    db.prepare('DELETE FROM property_views WHERE property_id = ?').run(p.id);
+    db.prepare('DELETE FROM saved_properties WHERE property_id = ?').run(p.id);
+    db.prepare('DELETE FROM alert_messages WHERE property_id = ?').run(p.id);
+  }
+  const searches = db.prepare('SELECT id FROM saved_searches WHERE user_id = ?').all(userId) as Row[];
+  for (const s of searches) {
+    db.prepare('DELETE FROM alert_messages WHERE saved_search_id = ?').run(s.id);
+  }
+
+  db.prepare('DELETE FROM properties WHERE owner_id = ? OR agent_id = ?').run(userId, userId);
+  db.prepare('DELETE FROM messages WHERE sender_id = ?').run(userId);
+  db.prepare('DELETE FROM forum_posts WHERE user_id = ?').run(userId);
+  db.prepare('DELETE FROM forum_topics WHERE user_id = ?').run(userId);
+  db.prepare('DELETE FROM saved_properties WHERE user_id = ?').run(userId);
+  db.prepare('DELETE FROM saved_searches WHERE user_id = ?').run(userId);
+  db.prepare('DELETE FROM notifications WHERE user_id = ?').run(userId);
+  db.prepare('DELETE FROM agent_reviews WHERE user_id = ? OR agent_id = ?').run(userId, userId);
+  db.prepare('DELETE FROM property_views WHERE viewer_id = ?').run(userId);
+  db.prepare('DELETE FROM subscriptions WHERE user_id = ?').run(userId);
+  db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+  return true;
+}
+
 export function stats() {
   const db = getDb();
   return db.prepare(`SELECT

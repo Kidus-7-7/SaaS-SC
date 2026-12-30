@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { setPropertyStatus, setAdStatus, getProperty, adminOverview, deleteProperty, findUserById, setRsStatus } from '@/lib/db';
+import { setPropertyStatus, setAdStatus, getProperty, adminOverview, deleteProperty, findUserById, setRsStatus, deleteRsAccount } from '@/lib/db';
 import { alertMatchingSearches } from '@/lib/alerts';
 import { notifyUser } from '@/lib/notify';
 
@@ -63,6 +63,15 @@ export async function POST(request: Request) {
         ? `An admin approved ${company}. You can now add listings and book ads on Addis Balebet.`
         : `An admin did not approve ${company}. Contact support@addisbalebet.com if you have questions.`,
     }).catch(() => {});
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === 'delete_rs') {
+    const target = findUserById(id);
+    if (!target || target.role !== 'rs') {
+      return NextResponse.json({ error: 'RS account not found.' }, { status: 404 });
+    }
+    deleteRsAccount(id);
     return NextResponse.json({ ok: true });
   }
 

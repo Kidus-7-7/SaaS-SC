@@ -81,12 +81,21 @@ export default async function AdminPage() {
                       </a>
                     )}
                   </div>
-                  {status !== 'approved' && (
-                    <div className="flex gap-2 shrink-0">
-                      <AdminActions id={acc.id} action="approve_rs" label="Approve" variant="default" />
-                      <AdminActions id={acc.id} action="reject_rs" label="Reject" variant="destructive" />
-                    </div>
-                  )}
+                  <div className="flex flex-wrap gap-2 shrink-0">
+                    {status !== 'approved' && (
+                      <>
+                        <AdminActions id={acc.id} action="approve_rs" label="Approve" variant="default" />
+                        <AdminActions id={acc.id} action="reject_rs" label="Reject" variant="destructive" />
+                      </>
+                    )}
+                    <AdminActions
+                      id={acc.id}
+                      action="delete_rs"
+                      label="Delete"
+                      variant="outline"
+                      confirmText={`Delete the company account "${acc.agency || acc.full_name}" and all of its listings? This cannot be undone.`}
+                    />
+                  </div>
                 </div>
               );
             })}
