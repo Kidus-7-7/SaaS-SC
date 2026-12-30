@@ -12,8 +12,18 @@
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return;
-  if (process.env.IN_PROCESS_ALERTS === 'off') return;
   if (process.env.NEXT_PHASE === 'phase-production-build') return;
+
+  // Uploaded pictures and papers live on the data disk. Copy any file from the
+  // old public/uploads folder once, so old links keep working after this change.
+  try {
+    const { copyLegacyUploads } = await import('@/lib/uploads');
+    copyLegacyUploads();
+  } catch (error) {
+    console.error('[uploads] could not copy old uploads:', error instanceof Error ? error.message : error);
+  }
+
+  if (process.env.IN_PROCESS_ALERTS === 'off') return;
   if (process.env.NODE_ENV !== 'production' && process.env.IN_PROCESS_ALERTS !== 'on') return;
 
   const intervalMs = Number(process.env.ALERTS_INTERVAL_MS || 60 * 60 * 1000);

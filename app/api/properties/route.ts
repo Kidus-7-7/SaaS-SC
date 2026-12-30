@@ -1,9 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser, canPublishAds } from '@/lib/auth';
 import { createProperty, listProperties } from '@/lib/db';
-import fs from 'node:fs';
-import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { saveImageBuffer } from '@/lib/uploads';
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -29,15 +27,11 @@ export async function GET(request: Request) {
 }
 
 async function saveImages(files: File[]) {
-  const dir = path.join(process.cwd(), 'public', 'uploads');
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   const urls: string[] = [];
   for (const file of files) {
     if (!file || file.size === 0) continue;
-    const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
-    const name = `${randomUUID()}.${ext}`;
-    fs.writeFileSync(path.join(dir, name), Buffer.from(await file.arrayBuffer()));
-    urls.push(`/uploads/${name}`);
+    const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+    urls.push(saveImageBuffer(Buffer.from(await file.arrayBuffer()), ext));
   }
   return urls;
 }
