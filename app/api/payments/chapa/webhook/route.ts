@@ -34,12 +34,21 @@ export async function POST(request: Request) {
 
   const done = completePayment(txRef, result.reference);
   if (done.ok && done.payment) {
-    const plan = getPlan(String(done.payment.plan_code || ''));
-    void notifyUser(String(done.payment.user_id), {
-      kind: 'payment',
-      subject: 'Payment received',
-      text: `Your payment of ${done.payment.amount} ETB${plan ? ' for the ' + plan.name + ' plan' : ''} was received.`,
-    }).catch(() => {});
+    if (done.payment.kind === 'ad') {
+      const ad = 'ad' in done ? (done.ad as Record<string, any> | null) : null;
+      void notifyUser(String(done.payment.user_id), {
+        kind: 'payment',
+        subject: 'Ad payment received',
+        text: `Your payment of ${done.payment.amount} ETB for "${ad?.title || 'your ad'}" was received. The ad now waits for admin review.`,
+      }).catch(() => {});
+    } else {
+      const plan = getPlan(String(done.payment.plan_code || ''));
+      void notifyUser(String(done.payment.user_id), {
+        kind: 'payment',
+        subject: 'Payment received',
+        text: `Your payment of ${done.payment.amount} ETB${plan ? ' for the ' + plan.name + ' plan' : ''} was received.`,
+      }).catch(() => {});
+    }
   }
   return NextResponse.json({ received: true });
 }

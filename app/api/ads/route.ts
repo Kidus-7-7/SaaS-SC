@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser, canPublishAds } from '@/lib/auth';
 import { createAd } from '@/lib/db';
-import { AD_TYPE_VALUES } from '@/lib/utils/ads';
+import { AD_TYPE_VALUES, AD_SLOT_VALUES, adSlotPrice } from '@/lib/utils/ads';
 
 export async function POST(request: Request) {
   const user = await getSessionUser();
@@ -28,20 +28,24 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Choose the type of ad you want.' }, { status: 400 });
   }
 
-  const imageUrl = String(body.image_url || '') || undefined;
+  const imageUrl = String(body.image_url || '').trim() || undefined;
   if (adType === 'banner' && !imageUrl) {
     return NextResponse.json({ error: 'A banner image ad needs an image link.' }, { status: 400 });
   }
+
+  const slot = AD_SLOT_VALUES.includes(String(body.slot)) ? String(body.slot) : 'sidebar';
 
   createAd({
     advertiser,
     title,
     body: String(body.body || ''),
     image_url: imageUrl,
-    link_url: String(body.link_url || '') || undefined,
-    slot: ['home', 'sidebar', 'list'].includes(body.slot) ? body.slot : 'sidebar',
+    link_url: String(body.link_url || '').trim() || undefined,
+    slot,
     ad_type: adType,
-    price: Number(body.price) || 0,
+    // The price comes from the slot on the server, not from the browser.
+    price: adSlotPrice(slot),
+    userId: user.id,
   });
 
   return NextResponse.json({ ok: true });

@@ -10,6 +10,23 @@ export type AdType = (typeof AD_TYPES)[number]['value'];
 
 export const AD_TYPE_VALUES: string[] = AD_TYPES.map((type) => type.value);
 
+/** Where an ad can show, and what one month costs. The server uses this price. */
+export const AD_SLOTS = [
+  { value: 'home', label: 'Home page banner', price: 12000, detail: 'Top card on the home page, seen by every visitor.' },
+  { value: 'list', label: 'Listing pages', price: 9000, detail: 'Shown beside search results for buyers who are ready to act.' },
+  { value: 'sidebar', label: 'Property sidebar', price: 6000, detail: 'Next to the contact card on every property page.' },
+] as const;
+
+export const AD_SLOT_VALUES: string[] = AD_SLOTS.map((slot) => slot.value);
+
+export function adSlotLabel(value?: string | null) {
+  return AD_SLOTS.find((slot) => slot.value === value)?.label || value || 'Not set';
+}
+
+export function adSlotPrice(value?: string | null) {
+  return AD_SLOTS.find((slot) => slot.value === value)?.price ?? 0;
+}
+
 /** The words to show for an ad type. Unknown types show the stored value. */
 export function adTypeLabel(value?: string | null): string {
   return AD_TYPES.find((type) => type.value === value)?.label || value || 'Not set';

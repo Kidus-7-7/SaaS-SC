@@ -1,0 +1,84 @@
+import { NextResponse } from 'next/server';
+import { getSessionUser, canPublishAds } from '@/lib/auth';
+import { createAd, createPendingAdPayment, markPaymentFailed } from '@/lib/db';
+import { AD_TYPE_VALUES, AD_SLOT_VALUES, adSlotPrice, adSlotLabel, adTypeLabel } from '@/lib/utils/ads';
+import { chapaConfigured, initializePayment } from '@/lib/chapa';
+
+/**
+ * An approved Real Estate (RS) account books an ad and starts the payment.
+ * The ad is saved as "pending_payment" and goes to admin review after the
+ * payment is confirmed.
+ */
+export async function POST(request: Request) {
+  const user = await getSessionUser();
+  if (!user) return NextResponse.json({ error: 'Log in to book and pay for an ad.' }, { status: 401 });
+  if (user.role !== 'rs' || !canPublishAds(user)) {
+    return NextResponse.json(
+      { error: 'Only approved Real Estate (RS) accounts can book and pay for ads from the RS dashboard.' },
+      { status: 403 },
+    );
+  }
+
+  const body = await request.json().catch(() => ({}));
+  const advertiser = String(body.advertiser || user.agency || user.full_name || '').trim();
+  const title = String(body.title || '').trim();
+  const adType = String(body.ad_type || '');
+  const slot = String(body.slot || '');
+  const imageUrl = String(body.image_url || '').trim() || undefined;
+
+  if (!advertiser || !title) {
+    return NextResponse.json({ error: 'Business name and ad headline are required.' }, { status: 400 });
+  }
+  if (!AD_TYPE_VALUES.includes(adType)) {
+    return NextResponse.json({ error: 'Choose the type of ad you want.' }, { status: 400 });
+  }
+  if (!AD_SLOT_VALUES.includes(slot)) {
+    return NextResponse.json({ error: 'Choose where the ad should show.' }, { status: 400 });
+  }
+  if (adType === 'banner' && !imageUrl) {
+    return NextResponse.json({ error: 'A banner image ad needs an image link.' }, { status: 400 });
+  }
+  if (!chapaConfigured()) {
+    return NextResponse.json(
+      { error: 'Online payment is not set up yet. Add CHAPA_SECRET_KEY on the server.' },
+      { status: 503 },
+    );
+  }
+
+  const price = adSlotPrice(slot);
+  const adId = createAd({
+    advertiser,
+    title,
+    body: String(body.body || ''),
+    image_url: imageUrl,
+    link_url: String(body.link_url || '').trim() || undefined,
+    slot,
+    ad_type: adType,
+    price,
+    userId: user.id,
+    status: 'pending_payment',
+  });
+
+  const payment = createPendingAdPayment(user.id, adId, price);
+  const origin = (process.env.NEXT_PUBLIC_APP_URL || new URL(request.url).origin).replace(/\/$/, '');
+  const [firstName, ...rest] = String(user.full_name || '').split(' ');
+  const result = await initializePayment({
+    amount: price,
+    txRef: String(payment.ref),
+    email: user.email,
+    firstName,
+    lastName: rest.join(' '),
+    phone: user.phone || undefined,
+    callbackUrl: `${origin}/api/payments/chapa/webhook`,
+    returnUrl: `${origin}/api/payments/chapa/verify?tx_ref=${encodeURIComponent(String(payment.ref))}`,
+    title: 'Addis Balebet - ad booking',
+    description: `${adTypeLabel(adType)} in ${adSlotLabel(slot)}, one month`,
+  });
+
+  if (!result.checkout_url) {
+    markPaymentFailed(String(payment.ref));
+    return NextResponse.json({ error: result.message || 'Could not reach Chapa.' }, { status: 502 });
+  }
+
+  return NextResponse.json({ checkout_url: result.checkout_url, tx_ref: payment.ref, ad_id: adId });
+}

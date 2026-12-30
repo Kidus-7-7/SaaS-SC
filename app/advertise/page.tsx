@@ -1,13 +1,11 @@
 import Image from 'next/image';
+import Link from 'next/link';
 import { getSessionUser, canPublishAds } from '@/lib/auth';
 import { listAllAds, stats } from '@/lib/db';
 import { AdRequestForm } from '@/components/advertise/ad-request-form';
+import { AD_SLOTS } from '@/lib/utils/ads';
 
-const slots = [
-  { name: 'Home page banner', price: 12000, detail: 'Top card on the home page, seen by every visitor.' },
-  { name: 'Listing pages', price: 9000, detail: 'Shown beside search results for buyers who are ready to act.' },
-  { name: 'Property sidebar', price: 6000, detail: 'Next to the agent contact card on every property page.' },
-];
+const slots = AD_SLOTS.map((slot) => ({ name: slot.label, price: slot.price, detail: slot.detail }));
 
 export default async function AdvertisePage() {
   const user = await getSessionUser();
@@ -51,6 +49,12 @@ export default async function AdvertisePage() {
       <div className="mt-10 grid grid-cols-1 lg:grid-cols-2 gap-8">
         <div>
           <h2 className="text-xl font-semibold mb-3">Book a slot</h2>
+          {user?.role === 'rs' && (
+            <p className="text-sm text-gray-600 mb-3">
+              Real Estate (RS) accounts: book and pay right away from your{' '}
+              <Link href="/dashboard/rs" className="font-medium underline">RS dashboard</Link>.
+            </p>
+          )}
           <AdRequestForm
             loggedIn={Boolean(user)}
             allowed={canPublishAds(user)}

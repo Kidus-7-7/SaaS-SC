@@ -248,10 +248,15 @@ function migrate(db: DatabaseSync) {
   const paymentCols = (db.prepare('PRAGMA table_info(payments)').all() as Row[]).map((c) => String(c.name));
   if (!paymentCols.includes('plan_code')) db.exec('ALTER TABLE payments ADD COLUMN plan_code TEXT');
   if (!paymentCols.includes('chapa_ref')) db.exec('ALTER TABLE payments ADD COLUMN chapa_ref TEXT');
+  // An ad booking is paid through the same payments table as a plan.
+  if (!paymentCols.includes('kind')) db.exec("ALTER TABLE payments ADD COLUMN kind TEXT NOT NULL DEFAULT 'plan'");
+  if (!paymentCols.includes('ad_id')) db.exec('ALTER TABLE payments ADD COLUMN ad_id TEXT');
 
   // Added so each ad request says which kind of ad the company wants.
   const adCols = (db.prepare('PRAGMA table_info(ads)').all() as Row[]).map((c) => String(c.name));
   if (!adCols.includes('ad_type')) db.exec("ALTER TABLE ads ADD COLUMN ad_type TEXT NOT NULL DEFAULT 'banner'");
+  // The RS account that booked the ad, so it can pay and follow it in its dashboard.
+  if (!adCols.includes('user_id')) db.exec('ALTER TABLE ads ADD COLUMN user_id TEXT');
 
   // Old accounts stay verified. Only new signups must confirm their email.
   const userCols = (db.prepare('PRAGMA table_info(users)').all() as Row[]).map((c) => String(c.name));
@@ -957,13 +962,28 @@ export function listAllAds() {
   return getDb().prepare('SELECT * FROM ads ORDER BY created_at DESC').all() as Row[];
 }
 
-export function createAd(input: { advertiser: string; title: string; body?: string; image_url?: string; link_url?: string; slot: string; ad_type?: string; price?: number }) {
+export function createAd(input: {
+  advertiser: string; title: string; body?: string; image_url?: string; link_url?: string;
+  slot: string; ad_type?: string; price?: number; userId?: string; status?: string;
+}) {
   const db = getDb();
-  db.prepare(`INSERT INTO ads (id, advertiser, title, body, image_url, link_url, slot, ad_type, price, status)
-    VALUES (?,?,?,?,?,?,?,?,?,'pending')`).run(
-    randomUUID(), input.advertiser, input.title, input.body ?? '', input.image_url ?? null,
-    input.link_url ?? null, input.slot, input.ad_type ?? 'banner', input.price ?? 0
+  const id = randomUUID();
+  db.prepare(`INSERT INTO ads (id, advertiser, title, body, image_url, link_url, slot, ad_type, price, status, user_id)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?)`).run(
+    id, input.advertiser, input.title, input.body ?? '', input.image_url ?? null,
+    input.link_url ?? null, input.slot, input.ad_type ?? 'banner', input.price ?? 0,
+    input.status ?? 'pending', input.userId ?? null,
   );
+  return id;
+}
+
+export function getAd(id: string): Record<string, any> | null {
+  return (getDb().prepare('SELECT * FROM ads WHERE id = ?').get(id) as Row | undefined) || null;
+}
+
+/** Every ad booked by one account, newest first. */
+export function listAdsForUser(userId: string) {
+  return getDb().prepare('SELECT * FROM ads WHERE user_id = ? ORDER BY created_at DESC').all(userId) as Row[];
 }
 
 export function setAdStatus(id: string, status: string) {
@@ -1029,18 +1049,49 @@ export function getPaymentByRef(ref: string) {
   return (getDb().prepare('SELECT * FROM payments WHERE ref = ?').get(ref) as Row | undefined) || null;
 }
 
-export function markPaymentFailed(ref: string) {
-  getDb().prepare("UPDATE payments SET status = 'failed' WHERE ref = ? AND status = 'pending'").run(ref);
+/** Start a payment for one ad booking. The ad stays hidden until the money arrives. */
+export function createPendingAdPayment(userId: string, adId: string, amount: number) {
+  const db = getDb();
+  const id = randomUUID();
+  const ref = `AB-AD-${Date.now()}-${randomBytes(3).toString('hex')}`;
+  db.prepare("INSERT INTO payments (id, user_id, amount, provider, status, ref, kind, ad_id) VALUES (?,?,?,?,?,?,?,?)")
+    .run(id, userId, amount, 'chapa', 'pending', ref, 'ad', adId);
+  return { id, ref, amount, ad_id: adId, status: 'pending' } as Row;
 }
 
-/** Turn a verified Chapa payment into an active plan. Safe to call more than once. */
+export function markPaymentFailed(ref: string) {
+  const db = getDb();
+  const payment = getPaymentByRef(ref);
+  db.prepare("UPDATE payments SET status = 'failed' WHERE ref = ? AND status = 'pending'").run(ref);
+  if (payment && payment.kind === 'ad' && payment.ad_id) {
+    db.prepare("UPDATE ads SET status = 'payment_failed' WHERE id = ? AND status = 'pending_payment'").run(payment.ad_id);
+  }
+}
+
+/**
+ * Turn a verified Chapa payment into an active plan, or mark the paid ad as
+ * waiting for admin review. Safe to call more than once.
+ */
 export function completePayment(ref: string, chapaRef?: string) {
   const db = getDb();
   const payment = getPaymentByRef(ref);
   if (!payment) return { ok: false as const, reason: 'not_found' as const };
-  if (payment.status === 'completed') return { ok: true as const, subscription: mySubscription(payment.user_id), payment };
+  const isAd = payment.kind === 'ad';
+  const ad = () => (payment.ad_id ? getAd(payment.ad_id) : null);
+  if (payment.status === 'completed') {
+    return isAd
+      ? { ok: true as const, ad: ad(), payment }
+      : { ok: true as const, subscription: mySubscription(payment.user_id), payment };
+  }
   if (payment.status !== 'pending') return { ok: false as const, reason: 'bad_status' as const };
   db.prepare("UPDATE payments SET status = 'completed', chapa_ref = ? WHERE ref = ?").run(chapaRef || null, ref);
+  if (isAd) {
+    if (payment.ad_id) {
+      db.prepare("UPDATE ads SET status = 'pending' WHERE id = ? AND status IN ('pending_payment','payment_failed')")
+        .run(payment.ad_id);
+    }
+    return { ok: true as const, ad: ad(), payment };
+  }
   const subscription = activatePlan(payment.user_id, payment.plan_code);
   return { ok: true as const, subscription, payment };
 }
@@ -1127,6 +1178,8 @@ export function deleteRsAccount(userId: string) {
   }
 
   db.prepare('DELETE FROM properties WHERE owner_id = ? OR agent_id = ?').run(userId, userId);
+  // Ad campaigns booked by this company go with it too.
+  db.prepare('DELETE FROM ads WHERE user_id = ?').run(userId);
   db.prepare('DELETE FROM messages WHERE sender_id = ?').run(userId);
   db.prepare('DELETE FROM forum_posts WHERE user_id = ?').run(userId);
   db.prepare('DELETE FROM forum_topics WHERE user_id = ?').run(userId);

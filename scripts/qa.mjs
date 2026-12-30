@@ -503,6 +503,22 @@ async function main() {
     return '401 as expected';
   });
 
+  await check('Paying for an ad needs a login', async () => {
+    const book = await visit('/api/rs/ads', jsonPost({ ad_type: 'text', slot: 'sidebar', title: 'QA ad' }));
+    expect(book.status === 401, `booking returned ${book.status}`);
+    const pay = await visit('/api/rs/ads/pay', jsonPost({ ad_id: 'QA-TEST' }));
+    expect(pay.status === 401, `paying returned ${pay.status}`);
+    return '401 for booking and paying';
+  });
+
+  await check('Paying for an ad is for approved RS accounts only', async () => {
+    const book = await visit('/api/rs/ads', jsonPost({ ad_type: 'text', slot: 'sidebar', title: 'QA ad' }, jars.agent));
+    expect(book.status === 403, `agent booking returned ${book.status}`);
+    const pay = await visit('/api/rs/ads/pay', jsonPost({ ad_id: 'QA-TEST' }, jars.buyer));
+    expect(pay.status === 403, `buyer paying returned ${pay.status}`);
+    return '403 for agent and buyer';
+  });
+
   await check('Changing plan needs a login', async () => {
     const res = await visit('/api/subscriptions', jsonPost({ plan_code: 'basic' }));
     expect(res.status === 401, `returned ${res.status}`);

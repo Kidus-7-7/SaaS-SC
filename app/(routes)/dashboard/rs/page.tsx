@@ -1,12 +1,15 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSessionUser } from '@/lib/auth';
-import { listProperties } from '@/lib/db';
+import { listProperties, listAdsForUser } from '@/lib/db';
+import { chapaConfigured } from '@/lib/chapa';
 import { ListingActions } from '@/components/property/listing-actions';
 import { RsMetricsBox } from '@/components/rs/metrics-box';
 import { RsProfileForm } from '@/components/rs/profile-form';
+import { RsAdBookingForm, AdPayButton } from '@/components/rs/ad-booking';
 import { Button } from '@/components/ui/button';
 import { formatCurrency } from '@/lib/utils/format';
+import { adSlotLabel, adTypeLabel } from '@/lib/utils/ads';
 
 const STATUS_LABEL: Record<string, { text: string; className: string }> = {
   available: { text: 'Live', className: 'border-green-200 bg-green-50 text-green-700' },
@@ -16,7 +19,15 @@ const STATUS_LABEL: Record<string, { text: string; className: string }> = {
   rented: { text: 'Rented', className: 'border-gray-200 bg-gray-100 text-gray-700' },
 };
 
-export default async function RsDashboardPage({ searchParams }: { searchParams: Promise<{ submitted?: string }> }) {
+const AD_STATUS_LABEL: Record<string, { text: string; className: string }> = {
+  pending_payment: { text: 'Waiting for payment', className: 'border-amber-200 bg-amber-50 text-amber-700' },
+  payment_failed: { text: 'Payment failed', className: 'border-red-200 bg-red-50 text-red-700' },
+  pending: { text: 'Waiting for review', className: 'border-amber-200 bg-amber-50 text-amber-700' },
+  active: { text: 'Live', className: 'border-green-200 bg-green-50 text-green-700' },
+  rejected: { text: 'Not approved', className: 'border-red-200 bg-red-50 text-red-700' },
+};
+
+export default async function RsDashboardPage({ searchParams }: { searchParams: Promise<{ submitted?: string; ad_payment?: string }> }) {
   const user = await getSessionUser();
   if (!user) redirect('/login');
   if (user.role !== 'rs') {
@@ -43,6 +54,8 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
   const active = listings.filter((p) => p.status === 'available').length;
   const pending = listings.filter((p) => p.status === 'pending').length;
   const approved = user.rs_status === 'approved';
+  const myAds = listAdsForUser(user.id);
+  const chapaReady = chapaConfigured();
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
@@ -83,6 +96,16 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
       {sp.submitted && (
         <div className="rounded-md border border-green-200 bg-green-50 p-4 text-sm text-green-900">
           Your listing was submitted. Our team will review it. You can follow the status below.
+        </div>
+      )}
+      {sp.ad_payment === 'success' && (
+        <div className="rounded-md border border-green-200 bg-green-50 p-4 text-sm text-green-900">
+          Payment received. Your ad is now waiting for admin review.
+        </div>
+      )}
+      {sp.ad_payment === 'failed' && (
+        <div className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+          The payment did not complete. You were not charged. You can try again below.
         </div>
       )}
 
@@ -140,6 +163,52 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
               </div>
             )}
           </section>
+
+          <section>
+            <h2 className="text-2xl font-bold mb-1">Your ad bookings</h2>
+            <p className="text-sm text-gray-600 mb-4">
+              Ads you book and pay for here go live after the payment and after an admin checks them.
+            </p>
+            {myAds.length === 0 ? (
+              <p className="text-sm text-gray-600">You have no ad booking yet.</p>
+            ) : (
+              <div className="space-y-3">
+                {myAds.map((ad: any) => {
+                  const badge = AD_STATUS_LABEL[ad.status] || {
+                    text: ad.status, className: 'border-gray-200 bg-gray-100 text-gray-700',
+                  };
+                  const needsPayment = ad.status === 'pending_payment' || ad.status === 'payment_failed';
+                  return (
+                    <div key={ad.id} className="rounded-lg border p-4 flex flex-col gap-3">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="font-medium">{ad.title}</p>
+                          <p className="text-sm text-gray-600">
+                            {ad.advertiser} · {adTypeLabel(ad.ad_type)} · {adSlotLabel(ad.slot)} · {formatCurrency(Number(ad.price))} / month
+                          </p>
+                        </div>
+                        <span className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${badge.className}`}>
+                          {badge.text}
+                        </span>
+                      </div>
+                      {needsPayment && <AdPayButton adId={String(ad.id)} price={Number(ad.price)} />}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {approved && (
+            <section className="rounded-lg border p-6">
+              <h2 className="text-2xl font-bold mb-1">Book and pay for an ad</h2>
+              <p className="text-sm text-gray-600 mb-5">
+                Choose the place and the type of ad. You pay with Chapa (Telebirr, CBE Birr, M-Pesa or a card).
+                After the payment the ad waits for admin review, then it goes live.
+              </p>
+              <RsAdBookingForm advertiser={rs.agency || user.full_name} paymentReady={chapaReady} />
+            </section>
+          )}
 
           <section className="rounded-lg border p-6">
             <h2 className="text-2xl font-bold mb-1">Company profile</h2>

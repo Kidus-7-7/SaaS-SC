@@ -32,7 +32,9 @@ export type ChapaInitializeResult = {
 };
 
 export async function initializePayment(input: InitializeInput): Promise<ChapaInitializeResult> {
-  const res = await fetch(`${BASE_URL}/transaction/initialize`, {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}/transaction/initialize`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${secretKey()}`,
@@ -53,8 +55,11 @@ export async function initializePayment(input: InitializeInput): Promise<ChapaIn
         description: input.description || 'Subscription payment',
       },
     }),
-    cache: 'no-store',
-  });
+      cache: 'no-store',
+    });
+  } catch {
+    return { message: 'Could not reach Chapa. Check the internet connection on the server and try again.' };
+  }
 
   const json = (await res.json().catch(() => ({}))) as { status?: string; message?: string; data?: { checkout_url?: string } };
   if (!res.ok || !json.data?.checkout_url) {
@@ -73,10 +78,15 @@ export type ChapaVerifyResult = {
 };
 
 export async function verifyPayment(txRef: string): Promise<ChapaVerifyResult> {
-  const res = await fetch(`${BASE_URL}/transaction/verify/${encodeURIComponent(txRef)}`, {
-    headers: { Authorization: `Bearer ${secretKey()}` },
-    cache: 'no-store',
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}/transaction/verify/${encodeURIComponent(txRef)}`, {
+      headers: { Authorization: `Bearer ${secretKey()}` },
+      cache: 'no-store',
+    });
+  } catch {
+    return { ok: false, message: 'Could not reach Chapa.' };
+  }
   const json = (await res.json().catch(() => ({}))) as {
     status?: string;
     message?: string;
