@@ -1,17 +1,15 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { listAds } from '@/lib/db';
+import { pickAdForSlot } from '@/lib/db';
 import { isRemoteImage } from '@/lib/utils/images';
 
-// One ad per day per slot. The ad changes at 00:00 UTC (03:00 Addis time), so every
-// active ad in a slot gets a turn. All visitors see the same ad on the same day.
-const ROTATION_MS = 24 * 60 * 60 * 1000;
+// One ad per day per slot. The ad changes at 00:00 UTC (03:00 Addis time),
+// so every active ad with paid days left gets a turn in a fair queue.
+// All visitors see the same ad on the same day.
 
-export function AdSlot({ slot, className = '' }: { slot: 'home' | 'sidebar' | 'list'; className?: string }) {
-  const ads = listAds(slot);
-  if (ads.length === 0) return null;
-  const turn = Math.floor(Date.now() / ROTATION_MS) % ads.length;
-  const ad = ads[turn];
+export function AdSlot({ slot, className = '' }: { slot: 'home' | 'home2' | 'sidebar' | 'list' | 'list2'; className?: string }) {
+  const ad = pickAdForSlot(slot);
+  if (!ad) return null;
 
   return (
     <div className={`rounded-lg border overflow-hidden bg-white ${className}`}>

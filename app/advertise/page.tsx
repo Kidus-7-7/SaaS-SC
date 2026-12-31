@@ -8,12 +8,12 @@ import { AdRequestForm } from '@/components/advertise/ad-request-form';
 import { Button } from '@/components/ui/button';
 import { AD_SLOTS } from '@/lib/utils/ads';
 
-const slots = AD_SLOTS.map((slot) => ({ name: slot.label, price: slot.price, detail: slot.detail }));
-
 export default async function AdvertisePage() {
   const cookieStore = await cookies();
   const lang = isLang(cookieStore.get('lang')?.value) ? cookieStore.get('lang')!.value : 'en';
-  const t = getDictionary(lang as 'en' | 'am').advertise;
+  const dict = getDictionary(lang as 'en' | 'am');
+  const t = dict.advertise;
+  const ta = dict.rsAdBooking;
   const user = await getSessionUser();
   const counts = stats();
   const live = listAllAds().filter((ad: any) => ad.status === 'active');
@@ -40,11 +40,11 @@ export default async function AdvertisePage() {
       </div>
 
       <div className="mt-10 grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {slots.map((slot) => (
-          <div key={slot.name} className="rounded-lg border p-5">
-            <h2 className="font-semibold">{slot.name}</h2>
+        {AD_SLOTS.map((slot) => (
+          <div key={slot.value} className="rounded-lg border p-5">
+            <h2 className="font-semibold">{ta.adSlots[slot.value]}</h2>
             <p className="text-2xl font-bold mt-2">{slot.price.toLocaleString()} ETB<span className="text-sm font-normal text-gray-500"> {t.perMonth}</span></p>
-            <p className="text-sm text-gray-600 mt-2">{slot.detail}</p>
+            <p className="text-sm text-gray-600 mt-2">{ta.adSlotDetails[slot.value]}</p>
           </div>
         ))}
       </div>

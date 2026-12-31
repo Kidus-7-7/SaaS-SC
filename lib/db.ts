@@ -4,6 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { coordsFor, distanceKm, radiusBox } from '@/lib/utils/geo';
 import { SAMPLE_PHOTOS, EXTRA_PROPERTIES, EXTRA_PROPERTIES_V3, type SampleProperty } from '@/lib/sample-data';
+import { AD_SHOWN_DAYS } from '@/lib/utils/ads';
 
 export const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), '.data');
 const DB_FILE = path.join(DATA_DIR, 'addis-balebet.db');
@@ -152,6 +153,9 @@ function migrate(db: DatabaseSync) {
       status TEXT NOT NULL DEFAULT 'pending',
       starts_at TEXT NOT NULL DEFAULT (datetime('now')),
       ends_at TEXT,
+      shown_days INTEGER NOT NULL DEFAULT 0,
+      days_shown INTEGER NOT NULL DEFAULT 0,
+      last_shown_on TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -274,6 +278,12 @@ function migrate(db: DatabaseSync) {
   if (!adCols.includes('ad_type')) db.exec("ALTER TABLE ads ADD COLUMN ad_type TEXT NOT NULL DEFAULT 'banner'");
   // The RS account that booked the ad, so it can pay and follow it in its dashboard.
   if (!adCols.includes('user_id')) db.exec('ALTER TABLE ads ADD COLUMN user_id TEXT');
+  // Paid shown days: how many days the ad may show, how many it used, and the last day it showed.
+  if (!adCols.includes('shown_days')) db.exec('ALTER TABLE ads ADD COLUMN shown_days INTEGER NOT NULL DEFAULT 0');
+  if (!adCols.includes('days_shown')) db.exec('ALTER TABLE ads ADD COLUMN days_shown INTEGER NOT NULL DEFAULT 0');
+  if (!adCols.includes('last_shown_on')) db.exec('ALTER TABLE ads ADD COLUMN last_shown_on TEXT');
+  // Ads that were already live start with one paid month of shown days.
+  db.exec(`UPDATE ads SET shown_days = ${AD_SHOWN_DAYS} WHERE status = 'active' AND shown_days = 0 AND days_shown = 0`);
 
   // Old accounts stay verified. Only new signups must confirm their email.
   const userCols = (db.prepare('PRAGMA table_info(users)').all() as Row[]).map((c) => String(c.name));
@@ -1057,8 +1067,44 @@ export function listAdsForUser(userId: string) {
   return getDb().prepare('SELECT * FROM ads WHERE user_id = ? ORDER BY created_at DESC').all(userId) as Row[];
 }
 
+/**
+ * Pick the ad to show in one slot for today (UTC day).
+ * Fair queue: ads with paid days left take turns. The ad with the fewest days
+ * shown so far goes first; on a tie, the ad booked first goes first. The same
+ * ad stays all day, and the turn is counted once. An ad that used all its
+ * paid days becomes expired.
+ */
+export function pickAdForSlot(slot: string, now: Date = new Date()): Record<string, any> | null {
+  const db = getDb();
+  const today = now.toISOString().slice(0, 10);
+  // Already had its turn today and still has paid days: show it again.
+  const shownToday = db.prepare(
+    "SELECT * FROM ads WHERE status = 'active' AND slot = ? AND last_shown_on = ? AND shown_days > 0 AND days_shown <= shown_days ORDER BY days_shown DESC, rowid DESC LIMIT 1"
+  ).get(slot, today) as Row | undefined;
+  if (shownToday) return shownToday;
+  // Retire ads that used all their paid days.
+  db.prepare("UPDATE ads SET status = 'expired' WHERE status = 'active' AND shown_days > 0 AND days_shown >= shown_days").run();
+  // Next in line: fewest days shown first, then the ad booked first.
+  const next = db.prepare(
+    "SELECT * FROM ads WHERE status = 'active' AND slot = ? AND shown_days > days_shown ORDER BY days_shown ASC, created_at ASC, rowid ASC LIMIT 1"
+  ).get(slot) as Row | undefined;
+  if (!next) return null;
+  db.prepare('UPDATE ads SET days_shown = days_shown + 1, last_shown_on = ? WHERE id = ?').run(today, next.id);
+  return { ...next, days_shown: Number(next.days_shown) + 1, last_shown_on: today };
+}
+
 export function setAdStatus(id: string, status: string) {
-  getDb().prepare('UPDATE ads SET status = ? WHERE id = ?').run(status, id);
+  const db = getDb();
+  if (status === 'active') {
+    const ad = getAd(id);
+    // First time live: give the ad its paid shown days and start the count from zero.
+    if (ad && ad.status !== 'active') {
+      db.prepare("UPDATE ads SET status = 'active', shown_days = ?, days_shown = 0, last_shown_on = NULL WHERE id = ?")
+        .run(AD_SHOWN_DAYS, id);
+      return;
+    }
+  }
+  db.prepare('UPDATE ads SET status = ? WHERE id = ?').run(status, id);
 }
 
 export function listPlans() {

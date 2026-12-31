@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser, canPublishAds } from '@/lib/auth';
 import { createAd, createPendingAdPayment, markPaymentFailed } from '@/lib/db';
-import { AD_TYPE_VALUES, AD_SLOT_VALUES, adSlotPrice, adSlotLabel, adTypeLabel } from '@/lib/utils/ads';
+import { AD_TYPE_VALUES, AD_SLOT_VALUES, AD_SHOWN_DAYS, adSlotPrice, adSlotLabel, adTypeLabel } from '@/lib/utils/ads';
 import { chapaConfigured, initializePayment } from '@/lib/chapa';
 import { logActivity, logServer } from '@/lib/activity';
 
@@ -84,7 +84,7 @@ export async function POST(request: Request) {
     callbackUrl: `${origin}/api/payments/chapa/webhook`,
     returnUrl: `${origin}/api/payments/chapa/verify?tx_ref=${encodeURIComponent(String(payment.ref))}`,
     title: 'Addis Balebet - ad booking',
-    description: `${adTypeLabel(adType)} in ${adSlotLabel(slot)}, one month`,
+    description: `${adTypeLabel(adType)} in ${adSlotLabel(slot)}, ${AD_SHOWN_DAYS} shown days`,
   });
 
   if (!result.checkout_url) {

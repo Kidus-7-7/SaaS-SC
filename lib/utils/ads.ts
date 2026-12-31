@@ -10,10 +10,15 @@ export type AdType = (typeof AD_TYPES)[number]['value'];
 
 export const AD_TYPE_VALUES: string[] = AD_TYPES.map((type) => type.value);
 
-/** Where an ad can show, and what one month costs. The server uses this price. */
+/** How many days an ad is shown after it is paid and approved (one paid month). */
+export const AD_SHOWN_DAYS = 30;
+
+/** Where an ad can show, and what one month (30 shown days) costs. The server uses this price. */
 export const AD_SLOTS = [
   { value: 'home', label: 'Home page banner', price: 12000, detail: 'Top card on the home page, seen by every visitor.' },
+  { value: 'home2', label: 'Home page second banner', price: 8000, detail: 'A second card on the home page, right below the first one.' },
   { value: 'list', label: 'Listing pages', price: 9000, detail: 'Shown beside search results for buyers who are ready to act.' },
+  { value: 'list2', label: 'Listing pages second box', price: 7000, detail: 'A second card beside search results, right below the first one.' },
   { value: 'sidebar', label: 'Property sidebar', price: 6000, detail: 'Next to the contact card on every property page.' },
 ] as const;
 

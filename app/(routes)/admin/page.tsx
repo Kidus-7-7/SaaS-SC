@@ -258,7 +258,7 @@ export default async function AdminPage() {
           {data.ads.map((ad: any) => (
             <div key={ad.id} className="rounded-lg border p-3 flex items-center justify-between gap-3 text-sm">
               <span>{ad.advertiser} — {ad.title}</span>
-              <span className="text-gray-600">{adTypeLabel(ad.ad_type)} · <span className="capitalize">{ad.slot}</span> · {ad.status}</span>
+              <span className="text-gray-600">{adTypeLabel(ad.ad_type)} · <span className="capitalize">{ad.slot}</span> · {ad.status}{Number(ad.shown_days) > 0 ? ` · ${t.adShownDays} ${ad.days_shown}/${ad.shown_days}` : ''}</span>
             </div>
           ))}
         </div>

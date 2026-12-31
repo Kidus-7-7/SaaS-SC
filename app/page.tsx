@@ -93,6 +93,7 @@ export default async function HomePage() {
           </div>
           <div className="space-y-6">
             <AdSlot slot="home" />
+            <AdSlot slot="home2" />
             <div className="rounded-2xl border border-black/5 bg-white p-6 shadow-card">
               <h3 className="font-semibold mb-1.5 flex items-center gap-2">
                 <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary">

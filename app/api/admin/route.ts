@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { setPropertyStatus, setAdStatus, getProperty, getAd, adHasCompletedPayment, adminOverview, deleteProperty, findUserById, setRsStatus, deleteRsAccount, createNotification, deleteUser } from '@/lib/db';
-import { adSlotLabel } from '@/lib/utils/ads';
+import { AD_SHOWN_DAYS, adSlotLabel } from '@/lib/utils/ads';
 import { alertMatchingSearches } from '@/lib/alerts';
 import { notifyUser } from '@/lib/notify';
 import { sendEmail } from '@/lib/email';
@@ -237,7 +237,7 @@ export async function POST(request: Request) {
         kind: 'ad_status',
         subject: approved ? `Your ad is live: ${ad.title}` : `Your ad was not approved: ${ad.title}`,
         text: approved
-          ? `"${ad.title}" is now showing in the ${adSlotLabel(String(ad.slot))} spot for one month.`
+          ? `"${ad.title}" is now showing in the ${adSlotLabel(String(ad.slot))} spot for ${AD_SHOWN_DAYS} shown days.`
           : `"${ad.title}" was not approved. Contact support@addisbalebet.com if you have questions.`,
       }).catch(() => {});
     }

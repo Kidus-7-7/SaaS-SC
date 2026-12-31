@@ -143,6 +143,7 @@ export default async function ListPage({
 
           <div className="mt-6 space-y-4">
             <AdSlot slot="list" />
+            <AdSlot slot="list2" />
             <div className="rounded-2xl border border-primary/10 bg-primary/5 p-5 text-sm text-gray-700">
               <p className="font-semibold text-gray-900 mb-1">{t.areYouAgent}</p>
               <p>{t.agentPitch}</p>
