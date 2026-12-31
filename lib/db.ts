@@ -813,6 +813,40 @@ export function listAgents() {
   }));
 }
 
+/** One page of the public /agents list: agents only, or approved RS accounts only. */
+export function listAgentsPaged(type: 'agent' | 'rs', page = 1, perPage = 12) {
+  const db = getDb();
+  const where = type === 'rs' ? "u.role = 'rs' AND u.rs_status = 'approved'" : "u.role = 'agent'";
+  const count = (clause: string) => Number((db.prepare(`SELECT COUNT(*) AS c FROM users u WHERE ${clause}`).get() as Row).c);
+  const total = count(where);
+  const pages = Math.max(1, Math.ceil(total / perPage));
+  const safePage = Math.min(Math.max(Math.trunc(page) || 1, 1), pages);
+  const rows = db.prepare(`
+    SELECT u.id, u.full_name, u.email, u.phone, u.agency, u.bio, u.avatar_url, u.logo_url, u.cover_url, u.license_number, u.role,
+           u.total_sites, u.active_sites, u.completed_sales, u.developing_sites,
+           (SELECT COUNT(*) FROM properties p WHERE p.agent_id = u.id AND p.status = 'available') AS listings,
+           (SELECT AVG(r.rating) FROM agent_reviews r WHERE r.agent_id = u.id) AS rating,
+           (SELECT COUNT(*) FROM agent_reviews r WHERE r.agent_id = u.id) AS review_count
+    FROM users u WHERE ${where}
+    ORDER BY listings DESC, u.full_name ASC
+    LIMIT ? OFFSET ?`).all(perPage, (safePage - 1) * perPage) as Row[];
+  return {
+    items: rows.map((row) => ({
+      ...row,
+      rating: row.rating === null ? null : Math.round(Number(row.rating) * 10) / 10,
+      review_count: Number(row.review_count ?? 0),
+    })),
+    total,
+    page: safePage,
+    pages,
+    perPage,
+    counts: {
+      agent: count("u.role = 'agent'"),
+      rs: count("u.role = 'rs' AND u.rs_status = 'approved'"),
+    },
+  };
+}
+
 export function getAgent(id: string): Record<string, any> | null {
   const db = getDb();
   const row = db.prepare(`
