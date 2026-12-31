@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { setPropertyStatus, setAdStatus, getProperty, getAd, adHasCompletedPayment, adminOverview, deleteProperty, findUserById, setRsStatus, deleteRsAccount, createNotification } from '@/lib/db';
+import { setPropertyStatus, setAdStatus, getProperty, getAd, adHasCompletedPayment, adminOverview, deleteProperty, findUserById, setRsStatus, deleteRsAccount, createNotification, deleteUser } from '@/lib/db';
 import { adSlotLabel } from '@/lib/utils/ads';
 import { alertMatchingSearches } from '@/lib/alerts';
 import { notifyUser } from '@/lib/notify';
@@ -188,6 +188,21 @@ export async function POST(request: Request) {
       entityId: id,
       summary: `Deleted the RS account "${company}"`,
       detail: reason ? `Reason: ${reason}` : null,
+    });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === 'delete_user') {
+    const target = findUserById(id);
+    if (!target || (target.role !== 'agent' && target.role !== 'user')) {
+      return NextResponse.json({ error: 'Agent or buyer account not found.' }, { status: 404 });
+    }
+    deleteUser(id);
+    logActivity(user, {
+      action: 'delete',
+      entity: 'user',
+      entityId: id,
+      summary: `Deleted the ${target.role} account "${target.full_name}"`,
     });
     return NextResponse.json({ ok: true });
   }
