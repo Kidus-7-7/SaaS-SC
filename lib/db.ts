@@ -1219,6 +1219,13 @@ export function listLogs(kind: 'system' | 'server', limit = 50) {
     .all(kind, safeLimit) as Row[];
 }
 
+/** All log entries of one kind, newest first. Used for file downloads. */
+export function listAllLogs(kind: 'system' | 'server') {
+  return getDb()
+    .prepare('SELECT * FROM activity_logs WHERE kind = ? ORDER BY created_at DESC, rowid DESC LIMIT 20000')
+    .all(kind) as Row[];
+}
+
 export function deleteProperty(id: string) {
   const db = getDb();
   db.prepare('DELETE FROM property_views WHERE property_id = ?').run(id);

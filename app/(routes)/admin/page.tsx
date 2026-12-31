@@ -270,6 +270,20 @@ export default async function AdminPage() {
           <p className="text-sm text-gray-600">
             {t.logsSubtitle}
           </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <a
+              href="/api/admin/logs?kind=server&download=csv"
+              className="rounded-md border bg-white px-3 py-1.5 text-sm font-medium hover:bg-gray-100"
+            >
+              {t.downloadServerLog}
+            </a>
+            <a
+              href="/api/admin/logs?kind=system&download=csv"
+              className="rounded-md border bg-white px-3 py-1.5 text-sm font-medium hover:bg-gray-100"
+            >
+              {t.downloadSystemLog}
+            </a>
+          </div>
         </div>
         <AdminSection title={t.serverLogs} badge={`${serverLogs.length} latest`}>
           <LogList entries={serverLogs} empty={t.noServerEvent} server />
