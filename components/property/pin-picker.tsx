@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import { ADDIS_CENTER } from '@/lib/utils/geo';
+import { useT } from '@/components/language-provider';
 
 export type Point = { lat: number; lng: number };
 
@@ -26,6 +27,7 @@ const pinIcon = L.divIcon({
  * The point is the real place of the home, so the search map is correct.
  */
 export default function PinPicker({ value, onChange, center }: PinPickerProps) {
+  const t = useT().sell;
   const holder = useRef<HTMLDivElement | null>(null);
   const map = useRef<L.Map | null>(null);
   const marker = useRef<L.Marker | null>(null);
@@ -100,15 +102,15 @@ export default function PinPicker({ value, onChange, center }: PinPickerProps) {
       const response = await fetch(url, { headers: { accept: 'application/json' } });
       const rows = (await response.json()) as Array<{ lat: string; lon: string }>;
       if (!rows.length) {
-        setMessage('No place found. Try another name, or click the map.');
+        setMessage(t.pinNoPlace);
         return;
       }
       const point = { lat: Number(rows[0].lat), lng: Number(rows[0].lon) };
       placeMarker(point, true);
       onChange(point);
-      setMessage('Found it. Drag the dot if the exact gate is a little different.');
+      setMessage(t.pinFound);
     } catch {
-      setMessage('The place search did not answer. Click the map to set the point.');
+      setMessage(t.pinFailed);
     } finally {
       setSearching(false);
     }
@@ -126,9 +128,9 @@ export default function PinPicker({ value, onChange, center }: PinPickerProps) {
               void findPlace();
             }
           }}
-          placeholder="Find a place, for example Bole Medhanialem"
+          placeholder={t.pinFindPlaceholder}
           className="w-full rounded-md border p-2 text-sm"
-          aria-label="Find a place on the map"
+          aria-label={t.pinFindAria}
         />
         <button
           type="button"
@@ -136,7 +138,7 @@ export default function PinPicker({ value, onChange, center }: PinPickerProps) {
           disabled={searching}
           className="shrink-0 rounded-md border px-3 py-2 text-sm font-semibold hover:bg-gray-50 disabled:opacity-60"
         >
-          {searching ? 'Looking...' : 'Find on the map'}
+          {searching ? t.pinLooking : t.pinFindButton}
         </button>
       </div>
 
@@ -145,8 +147,8 @@ export default function PinPicker({ value, onChange, center }: PinPickerProps) {
       </div>
 
       <p className="mt-1 text-xs text-gray-500">
-        Click the map, or drag the black dot, to put the home on its real place.
-        {spot ? ` Point: ${spot.lat.toFixed(5)}, ${spot.lng.toFixed(5)}` : ''}
+        {t.pinHint}
+        {spot ? ` ${t.pinPoint} ${spot.lat.toFixed(5)}, ${spot.lng.toFixed(5)}` : ''}
       </p>
       {message && <p className="mt-1 text-xs text-gray-700">{message}</p>}
 

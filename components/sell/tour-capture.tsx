@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { Camera, X } from 'lucide-react';
+import { useT } from '@/components/language-provider';
 
 /** One room of the walkthrough, before it is sent to the server. */
 export type TourRoomDraft = { name: string; file: File; preview: string; odd: boolean };
@@ -62,6 +63,7 @@ export function TourCapture({
   value: TourRoomDraft[];
   onChange: (rooms: TourRoomDraft[]) => void;
 }) {
+  const t = useT().sell;
   const [roomName, setRoomName] = useState(ROOM_NAMES[0]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +78,7 @@ export function TourCapture({
     const room = await toSpherePhoto(files[0]);
     setBusy(false);
     if (value.length >= MAX_ROOMS) {
-      setError(`You can add up to ${MAX_ROOMS} rooms.`);
+      setError(t.tourMaxRooms.replace('{max}', String(MAX_ROOMS)));
       return;
     }
     onChange([...value, { name: roomName, file: room.file, preview: room.preview, odd: room.odd }]);
@@ -87,23 +89,23 @@ export function TourCapture({
   return (
     <div className="space-y-3">
       <div className="rounded-md border bg-gray-50 p-3">
-        <p className="text-sm font-medium">Record the walkthrough with your phone</p>
+        <p className="text-sm font-medium">{t.tourTitle}</p>
         <ol className="mt-1 list-decimal space-y-0.5 pl-4 text-xs text-gray-600">
-          <li>Open the camera app on your phone and choose the 360 or Photo Sphere mode.</li>
-          <li>Stand in the middle of the room and turn slowly until the circle is full.</li>
-          <li>Save the photo, then come back here and add it for that room.</li>
-          <li>On an iPhone, hold the phone upright in Panorama mode and turn once around.</li>
-          <li>Do the same for each room. Buyers can then look around and move from room to room.</li>
+          <li>{t.tourStep1}</li>
+          <li>{t.tourStep2}</li>
+          <li>{t.tourStep3}</li>
+          <li>{t.tourStep4}</li>
+          <li>{t.tourStep5}</li>
         </ol>
         <div className="mt-3 flex flex-wrap items-end gap-2">
           <label className="text-xs font-medium text-gray-700">
-            Room
+            {t.tourRoom}
             <select
               value={roomName}
               onChange={(event) => setRoomName(event.target.value)}
               className="mt-1 block rounded-md border bg-white p-2 text-sm"
             >
-              {ROOM_NAMES.map((name) => <option key={name} value={name}>{name}</option>)}
+              {ROOM_NAMES.map((name) => <option key={name} value={name}>{(t.roomLabels as Record<string, string>)[name] || name}</option>)}
             </select>
           </label>
           <button
@@ -113,9 +115,9 @@ export function TourCapture({
             className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:bg-gray-300"
           >
             <Camera className="h-4 w-4" />
-            {busy ? 'Preparing the photo...' : 'Add the 360 photo'}
+            {busy ? t.tourPreparing : t.tourAdd}
           </button>
-          <span className="text-xs text-gray-500">{value.length}/{MAX_ROOMS} rooms</span>
+          <span className="text-xs text-gray-500">{t.tourRoomsCount.replace('{count}', String(value.length)).replace('{max}', String(MAX_ROOMS))}</span>
         </div>
         <input
           ref={inputRef}
@@ -134,10 +136,10 @@ export function TourCapture({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={room.preview} alt={room.name} className="h-20 w-full object-cover" />
               <div className="flex items-center justify-between gap-1 px-1.5 py-1">
-                <span className="truncate text-xs">{room.name}</span>
+                <span className="truncate text-xs">{(t.roomLabels as Record<string, string>)[room.name] || room.name}</span>
                 <button
                   type="button"
-                  aria-label={`Remove ${room.name}`}
+                  aria-label={t.tourRemove.replace('{name}', (t.roomLabels as Record<string, string>)[room.name] || room.name)}
                   onClick={() => remove(index)}
                   className="!min-h-0 !min-w-0 rounded-full p-0.5 text-gray-500 hover:bg-gray-100"
                 >
@@ -146,7 +148,7 @@ export function TourCapture({
               </div>
               {room.odd && (
                 <p className="bg-amber-50 px-1.5 pb-1 text-[10px] leading-tight text-amber-700">
-                  This may not be a 360 photo. Use the 360 mode for a real look-around.
+                  {t.tourNot360}
                 </p>
               )}
             </li>

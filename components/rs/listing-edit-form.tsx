@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useT } from '@/components/language-provider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -33,6 +34,7 @@ function groupPrice(value: number) {
 }
 
 export function ListingEditForm({ id, initial }: { id: string; initial: ListingEditValues }) {
+  const t = useT().rsEditListing;
   const router = useRouter();
   const [price, setPrice] = useState(initial.price ? groupPrice(initial.price) : '');
   const [error, setError] = useState<string | null>(null);
@@ -64,7 +66,7 @@ export function ListingEditForm({ id, initial }: { id: string; initial: ListingE
     const json = await res.json();
     setLoading(false);
     if (!res.ok) {
-      setError(json.error || 'Could not save the ad.');
+      setError(json.error || t.couldNotSave);
       return;
     }
     router.push('/dashboard/rs');
@@ -74,35 +76,35 @@ export function ListingEditForm({ id, initial }: { id: string; initial: ListingE
   return (
     <form onSubmit={submit} className="space-y-5">
       <div>
-        <Label htmlFor="title">Title</Label>
+        <Label htmlFor="title">{t.title}</Label>
         <Input id="title" name="title" defaultValue={initial.title} required />
       </div>
       <div>
-        <Label htmlFor="description">Description</Label>
+        <Label htmlFor="description">{t.description}</Label>
         <Textarea id="description" name="description" defaultValue={initial.description} required />
       </div>
       <div className="grid sm:grid-cols-2 gap-4">
         <div>
-          <Label htmlFor="listing_type">I want to</Label>
+          <Label htmlFor="listing_type">{t.iWantTo}</Label>
           <select id="listing_type" name="listing_type" defaultValue={initial.listing_type} className="mt-1 rounded-md border p-2 w-full">
-            <option value="sale">Sell the property</option>
-            <option value="rent">Rent the property</option>
+            <option value="sale">{t.sellProperty}</option>
+            <option value="rent">{t.rentProperty}</option>
           </select>
         </div>
         <div>
-          <Label htmlFor="property_type">Property type</Label>
+          <Label htmlFor="property_type">{t.propertyType}</Label>
           <select id="property_type" name="property_type" defaultValue={initial.property_type} className="mt-1 rounded-md border p-2 w-full">
-            <option value="apartment">Apartment</option>
-            <option value="house">House</option>
-            <option value="villa">Villa</option>
-            <option value="commercial">Commercial</option>
-            <option value="land">Land</option>
+            <option value="apartment">{t.typeApartment}</option>
+            <option value="house">{t.typeHouse}</option>
+            <option value="villa">{t.typeVilla}</option>
+            <option value="commercial">{t.typeCommercial}</option>
+            <option value="land">{t.typeLand}</option>
           </select>
         </div>
       </div>
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div>
-          <Label htmlFor="price">Price (ETB)</Label>
+          <Label htmlFor="price">{t.price}</Label>
           <Input
             id="price"
             type="text"
@@ -116,46 +118,46 @@ export function ListingEditForm({ id, initial }: { id: string; initial: ListingE
             }}
             required
           />
-          <p className="mt-1 text-xs text-gray-500">{price ? `ETB ${price}` : 'Type the numbers only.'}</p>
+          <p className="mt-1 text-xs text-gray-500">{price ? `${t.priceShown} ${price}` : t.priceHint}</p>
         </div>
         <div>
-          <Label htmlFor="area_sqm">Area (m²)</Label>
+          <Label htmlFor="area_sqm">{t.area}</Label>
           <Input id="area_sqm" name="area_sqm" type="number" min={0} defaultValue={initial.area_sqm} />
         </div>
         <div>
-          <Label htmlFor="bedrooms">Bedrooms</Label>
+          <Label htmlFor="bedrooms">{t.bedrooms}</Label>
           <Input id="bedrooms" name="bedrooms" type="number" min={0} defaultValue={initial.bedrooms} />
         </div>
         <div>
-          <Label htmlFor="bathrooms">Bathrooms</Label>
+          <Label htmlFor="bathrooms">{t.bathrooms}</Label>
           <Input id="bathrooms" name="bathrooms" type="number" min={0} defaultValue={initial.bathrooms} />
         </div>
       </div>
       <div className="grid sm:grid-cols-3 gap-4">
         <div>
-          <Label htmlFor="address">Address or landmark</Label>
+          <Label htmlFor="address">{t.address}</Label>
           <Input id="address" name="address" defaultValue={initial.address} />
         </div>
         <div>
-          <Label htmlFor="sub_city">Sub city</Label>
+          <Label htmlFor="sub_city">{t.subCity}</Label>
           <select id="sub_city" name="sub_city" defaultValue={initial.sub_city || 'Bole'} className="mt-1 rounded-md border p-2 w-full">
             {SUB_CITIES.map((city) => <option key={city} value={city}>{city}</option>)}
           </select>
         </div>
         <div>
-          <Label htmlFor="city">City</Label>
+          <Label htmlFor="city">{t.city}</Label>
           <Input id="city" name="city" defaultValue={initial.city} />
         </div>
       </div>
       <div>
-        <Label htmlFor="features">Features</Label>
+        <Label htmlFor="features">{t.features}</Label>
         <Input id="features" name="features" defaultValue={initial.features.join(', ')} />
-        <p className="mt-1 text-xs text-gray-500">Separate each feature with a comma.</p>
+        <p className="mt-1 text-xs text-gray-500">{t.featuresHint}</p>
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex gap-2">
-        <Button type="submit" disabled={loading}>{loading ? 'Saving...' : 'Save changes'}</Button>
-        <Button type="button" variant="outline" onClick={() => router.push('/dashboard/rs')}>Cancel</Button>
+        <Button type="submit" disabled={loading}>{loading ? t.saving : t.saveChanges}</Button>
+        <Button type="button" variant="outline" onClick={() => router.push('/dashboard/rs')}>{t.cancel}</Button>
       </div>
     </form>
   );

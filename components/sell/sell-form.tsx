@@ -18,9 +18,9 @@ const SUB_CITIES = [
 ];
 
 // The features a seller can choose. They pick as many as they need.
-const FEATURE_GROUPS: { label: string; items: string[] }[] = [
+const FEATURE_GROUPS: { label: 'homeGroup' | 'shopOfficeGroup' | 'landGroup'; items: string[] }[] = [
   {
-    label: 'Home',
+    label: 'homeGroup',
     items: [
       'Parking', 'Garden', 'Balcony', 'Roof terrace', 'Elevator', 'Furnished', 'Security',
       'Water tank', 'Generator', 'Solar power', 'Staff quarters', 'Store room', 'Laundry room',
@@ -28,23 +28,28 @@ const FEATURE_GROUPS: { label: string; items: string[] }[] = [
     ],
   },
   {
-    label: 'Shop and office',
+    label: 'shopOfficeGroup',
     items: ['Shop space', 'Office space', 'Road frontage'],
   },
   {
-    label: 'Land',
+    label: 'landGroup',
     items: ['Title deed', 'Access road', 'Flat land'],
   },
 ];
 
 // The map needs the browser, so it loads only in the browser.
+function MapLoading() {
+  const t = useT().sell;
+  return (
+    <div className="flex h-[300px] items-center justify-center rounded-md border bg-gray-100 text-sm text-gray-500">
+      {t.loadingMap}
+    </div>
+  );
+}
+
 const PinPicker = dynamic(() => import('@/components/property/pin-picker'), {
   ssr: false,
-  loading: () => (
-    <div className="flex h-[300px] items-center justify-center rounded-md border bg-gray-100 text-sm text-gray-500">
-      Loading the map...
-    </div>
-  ),
+  loading: () => <MapLoading />,
 });
 
 export function SellForm() {
@@ -94,7 +99,7 @@ export function SellForm() {
         router.push('/login');
         return;
       }
-      setError(json.error || 'Could not submit the listing.');
+      setError(json.error || t.couldNotSubmit);
       return;
     }
     router.push('/dashboard?submitted=1');
@@ -105,7 +110,7 @@ export function SellForm() {
     <div className="max-w-3xl mx-auto px-4 py-10">
       <h1 className="text-3xl font-bold">{t.listYourProperty}</h1>
       <p className="text-gray-600 mt-1">
-        Add clear photos, a fair price and a good description. Our team reviews every listing before it goes live.
+        {t.intro}
       </p>
 
       <form onSubmit={submit} className="mt-8 space-y-8">
@@ -113,20 +118,20 @@ export function SellForm() {
           <h2 className="text-xl font-semibold">{t.whatAreYouListing}</h2>
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
-              <Label htmlFor="listing_type">I want to</Label>
+              <Label htmlFor="listing_type">{t.iWantTo}</Label>
               <select id="listing_type" name="listing_type" required defaultValue="sale" className="mt-1 rounded-md border p-2 w-full">
                 <option value="sale">{t.sellProperty}</option>
                 <option value="rent">{t.rentProperty}</option>
               </select>
             </div>
             <div>
-              <Label htmlFor="property_type">Property type</Label>
+              <Label htmlFor="property_type">{t.propertyType}</Label>
               <select id="property_type" name="property_type" required defaultValue="apartment" className="mt-1 rounded-md border p-2 w-full">
-                <option value="apartment">Apartment</option>
-                <option value="house">House</option>
-                <option value="villa">Villa</option>
-                <option value="commercial">Commercial</option>
-                <option value="land">Land</option>
+                <option value="apartment">{t.typeApartment}</option>
+                <option value="house">{t.typeHouse}</option>
+                <option value="villa">{t.typeVilla}</option>
+                <option value="commercial">{t.typeCommercial}</option>
+                <option value="land">{t.typeLand}</option>
               </select>
             </div>
           </div>
@@ -199,12 +204,12 @@ export function SellForm() {
               <div
                 role="listbox"
                 aria-multiselectable="true"
-                aria-label="Features"
+                aria-label={t.featuresAria}
                 className="absolute z-30 mt-1 max-h-80 w-full space-y-3 overflow-y-auto rounded-md border bg-white p-3 shadow-lg"
               >
                 {FEATURE_GROUPS.map((group) => (
                   <div key={group.label}>
-                    <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500">{group.label}</p>
+                    <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500">{t[group.label]}</p>
                     <div className="flex flex-wrap gap-1.5">
                       {group.items.map((name) => {
                         const on = features.includes(name);
@@ -220,7 +225,7 @@ export function SellForm() {
                             }`}
                           >
                             {on && <Check className="h-3.5 w-3.5" />}
-                            {name}
+                            {(t.featureLabels as Record<string, string>)[name] || name}
                           </button>
                         );
                       })}
@@ -234,10 +239,10 @@ export function SellForm() {
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {features.map((name) => (
                   <span key={name} className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-xs text-blue-700">
-                    {name}
+                    {(t.featureLabels as Record<string, string>)[name] || name}
                     <button
                       type="button"
-                      aria-label={`Remove ${name}`}
+                      aria-label={t.removeFeature.replace('{name}', (t.featureLabels as Record<string, string>)[name] || name)}
                       onClick={() => toggleFeature(name)}
                       className="!min-h-0 !min-w-0 rounded-full p-0.5 hover:bg-blue-100"
                     >
