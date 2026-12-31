@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { AD_TYPES } from '@/lib/utils/ads';
+import { AD_TYPES, AD_SLOTS } from '@/lib/utils/ads';
 
 export function AdRequestForm({
   loggedIn,
@@ -20,6 +20,7 @@ export function AdRequestForm({
 }) {
   const router = useRouter();
   const t = useT().advertise;
+  const ta = useT().rsAdBooking;
   const [adType, setAdType] = useState('');
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
@@ -92,10 +93,10 @@ export function AdRequestForm({
           className="mt-1 rounded-md border p-2 w-full"
         >
           <option value="">{t.chooseType}</option>
-          {AD_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
+          {AD_TYPES.map((type) => <option key={type.value} value={type.value}>{ta.adTypes[type.value]}</option>)}
         </select>
         <p className="mt-1 text-xs text-gray-600">
-          {AD_TYPES.find((type) => type.value === adType)?.detail || t.chooseType}
+          {adType ? ta.adTypeDetails[adType as keyof typeof ta.adTypeDetails] : t.chooseType}
         </p>
       </div>
       <div>
@@ -114,9 +115,11 @@ export function AdRequestForm({
         <div>
           <Label htmlFor="slot">{t.placement}</Label>
           <select id="slot" name="slot" defaultValue="sidebar" className="mt-1 rounded-md border p-2 w-full">
-            <option value="home">Home page (12,000 ETB / month)</option>
-            <option value="list">Listing pages (9,000 ETB / month)</option>
-            <option value="sidebar">Property page sidebar (6,000 ETB / month)</option>
+            {AD_SLOTS.map((item) => (
+              <option key={item.value} value={item.value}>
+                {ta.adSlots[item.value]} ({item.price.toLocaleString()} {ta.perMonth})
+              </option>
+            ))}
           </select>
         </div>
         <div>
@@ -125,7 +128,7 @@ export function AdRequestForm({
         </div>
       </div>
       <div>
-        <Label htmlFor="image_url">{t.imageLink} {adType === 'banner' ? '' : t.linkOptional}</Label>
+        <Label htmlFor="image_url">{t.imageLink} {adType === 'banner' ? '' : ta.optional}</Label>
         <Input id="image_url" name="image_url" required={adType === 'banner'} placeholder="https://images.unsplash.com/..." />
         {adType === 'banner' && <p className="mt-1 text-xs text-gray-600">{t.bannerNeedsPicture}</p>}
       </div>
