@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { coordsFor, distanceKm, radiusBox } from '@/lib/utils/geo';
 import { SAMPLE_PHOTOS, EXTRA_PROPERTIES, EXTRA_PROPERTIES_V3, type SampleProperty } from '@/lib/sample-data';
 import { AD_SHOWN_DAYS } from '@/lib/utils/ads';
+import { estimateAdStart, type AdQueueEstimate } from '@/lib/utils/ad-queue';
 
 export const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), '.data');
 const DB_FILE = path.join(DATA_DIR, 'addis-balebet.db');
@@ -1091,6 +1092,14 @@ export function pickAdForSlot(slot: string, now: Date = new Date()): Record<stri
   if (!next) return null;
   db.prepare('UPDATE ads SET days_shown = days_shown + 1, last_shown_on = ? WHERE id = ?').run(today, next.id);
   return { ...next, days_shown: Number(next.days_shown) + 1, last_shown_on: today };
+}
+
+/** Queue position and first show day for a new ad booked now in one place. */
+export function estimateQueueForSlot(slot: string, now: Date = new Date()): AdQueueEstimate {
+  const rows = getDb().prepare(
+    "SELECT id, days_shown, shown_days, created_at, rowid FROM ads WHERE status = 'active' AND slot = ?"
+  ).all(slot) as Row[];
+  return estimateAdStart(rows as any, now, AD_SHOWN_DAYS);
 }
 
 export function setAdStatus(id: string, status: string) {

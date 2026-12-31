@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { AD_TYPES, AD_SLOTS } from '@/lib/utils/ads';
+import { AdQueueInfo } from '@/components/advertise/ad-queue-info';
 
 export function AdRequestForm({
   loggedIn,
@@ -22,6 +23,7 @@ export function AdRequestForm({
   const t = useT().advertise;
   const ta = useT().rsAdBooking;
   const [adType, setAdType] = useState('');
+  const [slot, setSlot] = useState('sidebar');
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -114,7 +116,13 @@ export function AdRequestForm({
       <div className="grid sm:grid-cols-2 gap-3">
         <div>
           <Label htmlFor="slot">{t.placement}</Label>
-          <select id="slot" name="slot" defaultValue="sidebar" className="mt-1 rounded-md border p-2 w-full">
+          <select
+            id="slot"
+            name="slot"
+            value={slot}
+            onChange={(e) => setSlot(e.target.value)}
+            className="mt-1 rounded-md border p-2 w-full"
+          >
             {AD_SLOTS.map((item) => (
               <option key={item.value} value={item.value}>
                 {ta.adSlots[item.value]} ({item.price.toLocaleString()} {ta.perMonth})
@@ -127,6 +135,7 @@ export function AdRequestForm({
           <Input id="link_url" name="link_url" placeholder="https://..." />
         </div>
       </div>
+      <AdQueueInfo slot={slot} />
       <div>
         <Label htmlFor="image_url">{t.imageLink} {adType === 'banner' ? '' : ta.optional}</Label>
         <Input id="image_url" name="image_url" required={adType === 'banner'} placeholder="https://images.unsplash.com/..." />

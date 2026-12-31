@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { AD_TYPES, AD_SLOTS, adSlotPrice } from '@/lib/utils/ads';
+import { AdQueueInfo } from '@/components/advertise/ad-queue-info';
 
 /** Book an ad and pay for it with Chapa, right from the RS dashboard. */
 export function RsAdBookingForm({ advertiser, paymentReady }: { advertiser: string; paymentReady: boolean }) {
@@ -73,16 +74,13 @@ export function RsAdBookingForm({ advertiser, paymentReady }: { advertiser: stri
     setLoading(false);
   };
 
-  if (!paymentReady) {
-    return (
-      <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-        {t.paymentNotSetUp}
-      </div>
-    );
-  }
-
   return (
     <form onSubmit={submit} className="space-y-4">
+      {!paymentReady && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          {t.paymentNotSetUp}
+        </div>
+      )}
       <div className="grid sm:grid-cols-2 gap-4">
         <div>
           <Label htmlFor="rs_ad_type">{t.typeOfAd}</Label>
@@ -119,6 +117,7 @@ export function RsAdBookingForm({ advertiser, paymentReady }: { advertiser: stri
           </p>
         </div>
       </div>
+      <AdQueueInfo slot={slot} />
       <div className="grid sm:grid-cols-2 gap-4">
         <div>
           <Label htmlFor="rs_ad_advertiser">{t.businessName}</Label>
@@ -177,7 +176,7 @@ export function RsAdBookingForm({ advertiser, paymentReady }: { advertiser: stri
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={loading}>
+        <Button type="submit" disabled={loading || !paymentReady}>
           {loading ? t.openingPayment : t.payAndBook.replace('{price}', price.toLocaleString())}
         </Button>
         <span className="text-sm text-gray-600">{t.paymentNote}</span>
