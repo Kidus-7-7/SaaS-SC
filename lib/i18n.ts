@@ -6,6 +6,7 @@ export const en = {
   nav: {
     buy: 'Buy',
     rent: 'Rent',
+    explore: 'Explore',
     map: 'Map',
     agents: 'Agents',
     market: 'Market',
@@ -874,6 +875,7 @@ export const am: Dictionary = {
   nav: {
     buy: 'ግዛ',
     rent: 'ኪራ',
+    explore: 'ያስሱ',
     map: 'ካርታ',
     agents: 'ወኪሎች',
     market: 'ገበያ',
