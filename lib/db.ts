@@ -1012,9 +1012,10 @@ export function createPost(input: { topic_id: string; user_id: string; body: str
 
 export function listAds(slot?: string) {
   const db = getDb();
+  // rowid breaks ties when two ads were added in the same second, so the order is stable.
   const rows = (slot
-    ? db.prepare("SELECT * FROM ads WHERE status = 'active' AND slot = ? ORDER BY created_at DESC").all(slot)
-    : db.prepare("SELECT * FROM ads WHERE status = 'active' ORDER BY created_at DESC").all()) as Row[];
+    ? db.prepare("SELECT * FROM ads WHERE status = 'active' AND slot = ? ORDER BY created_at DESC, rowid DESC").all(slot)
+    : db.prepare("SELECT * FROM ads WHERE status = 'active' ORDER BY created_at DESC, rowid DESC").all()) as Row[];
   return rows;
 }
 

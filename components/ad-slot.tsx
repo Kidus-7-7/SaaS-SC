@@ -3,10 +3,15 @@ import Link from 'next/link';
 import { listAds } from '@/lib/db';
 import { isRemoteImage } from '@/lib/utils/images';
 
+// One ad per day per slot. The ad changes at 00:00 UTC (03:00 Addis time), so every
+// active ad in a slot gets a turn. All visitors see the same ad on the same day.
+const ROTATION_MS = 24 * 60 * 60 * 1000;
+
 export function AdSlot({ slot, className = '' }: { slot: 'home' | 'sidebar' | 'list'; className?: string }) {
   const ads = listAds(slot);
   if (ads.length === 0) return null;
-  const ad = ads[0];
+  const turn = Math.floor(Date.now() / ROTATION_MS) % ads.length;
+  const ad = ads[turn];
 
   return (
     <div className={`rounded-lg border overflow-hidden bg-white ${className}`}>
