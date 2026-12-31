@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import Image from 'next/image';
+import { useT } from '@/components/language-provider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -10,6 +11,7 @@ import { AD_TYPES, AD_SLOTS, adSlotPrice } from '@/lib/utils/ads';
 
 /** Book an ad and pay for it with Chapa, right from the RS dashboard. */
 export function RsAdBookingForm({ advertiser, paymentReady }: { advertiser: string; paymentReady: boolean }) {
+  const t = useT().rsAdBooking;
   const [slot, setSlot] = useState('sidebar');
   const [adType, setAdType] = useState('banner');
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +26,7 @@ export function RsAdBookingForm({ advertiser, paymentReady }: { advertiser: stri
     if (!file) return;
     setImageError(null);
     if (file.size > 4 * 1024 * 1024) {
-      setImageError('The picture is too big. Keep it under 4 MB.');
+      setImageError(t.tooBigPicture);
       return;
     }
     setImageBusy(true);
@@ -34,7 +36,7 @@ export function RsAdBookingForm({ advertiser, paymentReady }: { advertiser: stri
     const json = await res.json().catch(() => ({}));
     setImageBusy(false);
     if (!res.ok) {
-      setImageError(json.error || 'Could not upload the picture.');
+      setImageError(json.error || t.couldNotUploadPicture);
       return;
     }
     setImageUrl(json.url);
@@ -44,11 +46,11 @@ export function RsAdBookingForm({ advertiser, paymentReady }: { advertiser: stri
     e.preventDefault();
     setError(null);
     if (imageBusy) {
-      setError('Wait for the picture to finish uploading.');
+      setError(t.waitPicture);
       return;
     }
     if (adType === 'banner' && !imageUrl) {
-      setError('Add a picture for a banner image ad.');
+      setError(t.addBannerPicture);
       return;
     }
     setLoading(true);
@@ -61,7 +63,7 @@ export function RsAdBookingForm({ advertiser, paymentReady }: { advertiser: stri
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
       setLoading(false);
-      setError(json.error || 'Could not start the payment.');
+      setError(json.error || t.couldNotStartPayment);
       return;
     }
     if (json.checkout_url) {
@@ -74,8 +76,7 @@ export function RsAdBookingForm({ advertiser, paymentReady }: { advertiser: stri
   if (!paymentReady) {
     return (
       <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-        Online payment is not set up on this server yet. Ask the site owner to add CHAPA_SECRET_KEY and
-        CHAPA_WEBHOOK_SECRET on the server, then come back to pay here.
+        {t.paymentNotSetUp}
       </div>
     );
   }
@@ -84,7 +85,7 @@ export function RsAdBookingForm({ advertiser, paymentReady }: { advertiser: stri
     <form onSubmit={submit} className="space-y-4">
       <div className="grid sm:grid-cols-2 gap-4">
         <div>
-          <Label htmlFor="rs_ad_type">Type of ad</Label>
+          <Label htmlFor="rs_ad_type">{t.typeOfAd}</Label>
           <select
             id="rs_ad_type"
             name="ad_type"
@@ -92,14 +93,14 @@ export function RsAdBookingForm({ advertiser, paymentReady }: { advertiser: stri
             onChange={(e) => setAdType(e.target.value)}
             className="mt-1 rounded-md border p-2 w-full"
           >
-            {AD_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
+            {AD_TYPES.map((type) => <option key={type.value} value={type.value}>{t.adTypes[type.value]}</option>)}
           </select>
           <p className="mt-1 text-xs text-gray-600">
-            {AD_TYPES.find((type) => type.value === adType)?.detail}
+            {t.adTypeDetails[adType as keyof typeof t.adTypeDetails]}
           </p>
         </div>
         <div>
-          <Label htmlFor="rs_ad_slot">Where it shows</Label>
+          <Label htmlFor="rs_ad_slot">{t.whereItShows}</Label>
           <select
             id="rs_ad_slot"
             name="slot"
@@ -109,36 +110,36 @@ export function RsAdBookingForm({ advertiser, paymentReady }: { advertiser: stri
           >
             {AD_SLOTS.map((item) => (
               <option key={item.value} value={item.value}>
-                {item.label} ({item.price.toLocaleString()} ETB / month)
+                {t.adSlots[item.value]} ({item.price.toLocaleString()} {t.perMonth})
               </option>
             ))}
           </select>
           <p className="mt-1 text-xs text-gray-600">
-            {AD_SLOTS.find((item) => item.value === slot)?.detail}
+            {t.adSlotDetails[slot as keyof typeof t.adSlotDetails]}
           </p>
         </div>
       </div>
       <div className="grid sm:grid-cols-2 gap-4">
         <div>
-          <Label htmlFor="rs_ad_advertiser">Business name</Label>
+          <Label htmlFor="rs_ad_advertiser">{t.businessName}</Label>
           <Input id="rs_ad_advertiser" name="advertiser" defaultValue={advertiser} required />
         </div>
         <div>
-          <Label htmlFor="rs_ad_title">Ad headline</Label>
-          <Input id="rs_ad_title" name="title" required placeholder="New apartments in Bole, ready to move in" />
+          <Label htmlFor="rs_ad_title">{t.adHeadline}</Label>
+          <Input id="rs_ad_title" name="title" required placeholder={t.headlinePlaceholder} />
         </div>
       </div>
       <div>
-        <Label htmlFor="rs_ad_body">Short text (optional)</Label>
+        <Label htmlFor="rs_ad_body">{t.shortTextOptional}</Label>
         <Textarea id="rs_ad_body" name="body" rows={2} />
       </div>
       <div className="grid sm:grid-cols-2 gap-4">
         <div>
-          <Label htmlFor="rs_ad_link">Link (optional)</Label>
+          <Label htmlFor="rs_ad_link">{t.linkOptional}</Label>
           <Input id="rs_ad_link" name="link_url" placeholder="https://..." />
         </div>
         <div>
-          <Label htmlFor="rs_ad_image">Ad picture {adType === 'banner' ? '' : '(optional)'}</Label>
+          <Label htmlFor="rs_ad_image">{t.adPicture} {adType === 'banner' ? '' : t.optional}</Label>
           <Input
             ref={imageInput}
             id="rs_ad_image"
@@ -150,11 +151,11 @@ export function RsAdBookingForm({ advertiser, paymentReady }: { advertiser: stri
             }}
             className="bg-white"
           />
-          {imageBusy && <p className="mt-1 text-xs text-gray-600">Uploading the picture...</p>}
+          {imageBusy && <p className="mt-1 text-xs text-gray-600">{t.uploadingPicture}</p>}
           {imageUrl && (
             <div className="mt-2 flex items-center gap-3">
               <div className="relative h-16 w-28 overflow-hidden rounded-md border bg-gray-100">
-                <Image src={imageUrl} alt="Ad picture" fill className="object-cover" />
+                <Image src={imageUrl} alt={t.adPictureAlt} fill className="object-cover" />
               </div>
               <button
                 type="button"
@@ -164,24 +165,22 @@ export function RsAdBookingForm({ advertiser, paymentReady }: { advertiser: stri
                   if (imageInput.current) imageInput.current.value = '';
                 }}
               >
-                Remove picture
+                {t.removePicture}
               </button>
             </div>
           )}
           {imageError && <p className="mt-1 text-xs text-red-600">{imageError}</p>}
           <p className="mt-1 text-xs text-gray-600">
-            {adType === 'banner'
-              ? 'A banner image ad needs a picture. JPG, PNG or WebP, up to 4 MB.'
-              : 'JPG, PNG or WebP, up to 4 MB. You can add a picture or leave it empty.'}
+            {adType === 'banner' ? t.bannerNeedsPicture : t.pictureOptional}
           </p>
         </div>
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={loading}>
-          {loading ? 'Opening payment...' : `Pay ${price.toLocaleString()} ETB and book`}
+          {loading ? t.openingPayment : t.payAndBook.replace('{price}', price.toLocaleString())}
         </Button>
-        <span className="text-sm text-gray-600">One month, paid with Chapa (Telebirr, CBE Birr, M-Pesa or a card).</span>
+        <span className="text-sm text-gray-600">{t.paymentNote}</span>
       </div>
     </form>
   );
@@ -189,6 +188,7 @@ export function RsAdBookingForm({ advertiser, paymentReady }: { advertiser: stri
 
 /** Pay again for a booking that is still waiting for its payment. */
 export function AdPayButton({ adId, price }: { adId: string; price: number }) {
+  const t = useT().rsAdBooking;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -203,7 +203,7 @@ export function AdPayButton({ adId, price }: { adId: string; price: number }) {
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
       setLoading(false);
-      setError(json.error || 'Could not start the payment.');
+      setError(json.error || t.couldNotStartPayment);
       return;
     }
     if (json.checkout_url) {
@@ -216,7 +216,7 @@ export function AdPayButton({ adId, price }: { adId: string; price: number }) {
   return (
     <div>
       <Button size="sm" onClick={pay} disabled={loading}>
-        {loading ? 'Opening payment...' : `Pay ${price.toLocaleString()} ETB now`}
+        {loading ? t.openingPayment : t.payNow.replace('{price}', price.toLocaleString())}
       </Button>
       {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
     </div>

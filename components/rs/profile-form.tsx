@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useT } from '@/components/language-provider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -21,6 +22,7 @@ export type RsProfileValues = {
 };
 
 export function RsProfileForm({ initial }: { initial: RsProfileValues }) {
+  const t = useT().rsProfileForm;
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -45,7 +47,7 @@ export function RsProfileForm({ initial }: { initial: RsProfileValues }) {
     const json = await res.json();
     setLoading(false);
     if (!res.ok) {
-      setError(json.error || 'Could not save the profile.');
+      setError(json.error || t.couldNotSave);
       return;
     }
     setSaved(true);
@@ -56,57 +58,57 @@ export function RsProfileForm({ initial }: { initial: RsProfileValues }) {
     <form onSubmit={submit} className="space-y-4">
       <div className="grid sm:grid-cols-2 gap-4">
         <div>
-          <Label htmlFor="agency">Company name</Label>
+          <Label htmlFor="agency">{t.companyName}</Label>
           <Input id="agency" name="agency" defaultValue={initial.agency} required />
         </div>
         <div>
-          <Label htmlFor="phone">Contact phone</Label>
+          <Label htmlFor="phone">{t.contactPhone}</Label>
           <Input id="phone" name="phone" type="tel" defaultValue={initial.phone} required />
         </div>
       </div>
       <div>
-        <Label htmlFor="website">Company website (optional)</Label>
-        <Input id="website" name="website" type="text" inputMode="url" placeholder="https://www.yourcompany.com" defaultValue={initial.website} />
+        <Label htmlFor="website">{t.websiteOptional}</Label>
+        <Input id="website" name="website" type="text" inputMode="url" placeholder={t.websitePlaceholder} defaultValue={initial.website} />
       </div>
       <div>
-        <Label htmlFor="bio">Company background</Label>
+        <Label htmlFor="bio">{t.companyBackground}</Label>
         <Textarea id="bio" name="bio" defaultValue={initial.bio} required minLength={20} rows={4} />
       </div>
       <div className="grid sm:grid-cols-3 gap-4">
         <div>
-          <Label htmlFor="license_number">License number</Label>
+          <Label htmlFor="license_number">{t.licenseNumber}</Label>
           <Input id="license_number" name="license_number" defaultValue={initial.license_number} required />
         </div>
         <div>
-          <Label htmlFor="certificate_no">Certificate number</Label>
+          <Label htmlFor="certificate_no">{t.certificateNumber}</Label>
           <Input id="certificate_no" name="certificate_no" defaultValue={initial.certificate_no} required />
         </div>
         <div>
-          <Label htmlFor="certificate_issuer">Who issued the certificate</Label>
+          <Label htmlFor="certificate_issuer">{t.certificateIssuer}</Label>
           <Input id="certificate_issuer" name="certificate_issuer" defaultValue={initial.certificate_issuer} required />
         </div>
       </div>
       <div className="grid sm:grid-cols-3 gap-4">
         <div>
-          <Label htmlFor="total_sites">Total sites</Label>
+          <Label htmlFor="total_sites">{t.totalSites}</Label>
           <Input id="total_sites" name="total_sites" type="number" min={0} step={1} defaultValue={initial.total_sites} required />
         </div>
         <div>
-          <Label htmlFor="completed_sales">Completed sales</Label>
+          <Label htmlFor="completed_sales">{t.completedSales}</Label>
           <Input id="completed_sales" name="completed_sales" type="number" min={0} step={1} defaultValue={initial.completed_sales} required />
         </div>
         <div>
-          <Label htmlFor="developing_sites">Sites under development</Label>
+          <Label htmlFor="developing_sites">{t.developingSites}</Label>
           <Input id="developing_sites" name="developing_sites" type="number" min={0} step={1} defaultValue={initial.developing_sites} required />
         </div>
       </div>
       <p className="text-xs text-gray-500">
-        “Sites with active ads” is counted for you from your live listings.
+        {t.activeSitesNote}
       </p>
       {error && <p className="text-sm text-red-600">{error}</p>}
-      {saved && <p className="text-sm text-green-700">Profile saved.</p>}
+      {saved && <p className="text-sm text-green-700">{t.profileSaved}</p>}
       <Button type="submit" disabled={loading}>
-        {loading ? 'Saving...' : 'Save profile'}
+        {loading ? t.saving : t.saveProfile}
       </Button>
     </form>
   );

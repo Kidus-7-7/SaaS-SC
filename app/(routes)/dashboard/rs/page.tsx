@@ -13,7 +13,6 @@ import { RsBrandUpload } from '@/components/rs/brand-upload';
 import { RsAdBookingForm, AdPayButton } from '@/components/rs/ad-booking';
 import { Button } from '@/components/ui/button';
 import { formatCurrency } from '@/lib/utils/format';
-import { adSlotLabel, adTypeLabel } from '@/lib/utils/ads';
 
 const STATUS_CLASS: Record<string, string> = {
   available: 'border-green-200 bg-green-50 text-green-700',
@@ -35,7 +34,9 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
   const user = await getSessionUser();
   const cookieStore = await cookies();
   const lang = isLang(cookieStore.get('lang')?.value) ? cookieStore.get('lang')!.value : 'en';
-  const t = getDictionary(lang as 'en' | 'am').rsDashboard;
+  const dict = getDictionary(lang as 'en' | 'am');
+  const t = dict.rsDashboard;
+  const ta = dict.rsAdBooking;
   if (!user) redirect('/login');
   if (user.role !== 'rs') {
     return (
@@ -275,7 +276,7 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
                         <div className="min-w-0">
                           <p className="font-medium">{ad.title}</p>
                           <p className="text-sm text-gray-600">
-                            {ad.advertiser} · {adTypeLabel(ad.ad_type)} · {adSlotLabel(ad.slot)} · {formatCurrency(Number(ad.price))} / month
+                            {ad.advertiser} · {ta.adTypes[ad.ad_type as keyof typeof ta.adTypes] || ad.ad_type} · {ta.adSlots[ad.slot as keyof typeof ta.adSlots] || ad.slot} · {formatCurrency(Number(ad.price))} {ta.perMonth}
                           </p>
                         </div>
                         <span className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${badge.className}`}>
@@ -344,7 +345,7 @@ export default async function RsDashboardPage({ searchParams }: { searchParams: 
             <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-500">{t.eligibilityPapers}</h2>
             <p className="mt-2 text-xs text-gray-600">
               {t.status}{' '}
-              <span className="font-semibold capitalize">{user.rs_status || 'pending'}</span>
+              <span className="font-semibold capitalize">{user.rs_status === 'approved' ? t.statusApproved : user.rs_status === 'rejected' ? t.statusRejected : t.statusPending}</span>
             </p>
             <dl className="mt-3 space-y-1.5 text-gray-700">
               <div><dt className="inline text-gray-500">{t.license} </dt><dd className="inline">{rs.license_number || t.notGiven}</dd></div>
