@@ -213,7 +213,7 @@ export default async function AdminPage() {
                     <p className="text-sm text-gray-600">{adTypeLabel(ad.ad_type)} · {ad.slot} · {formatCurrency(ad.price)} / month</p>
                     {ad.owner_role === 'rs' && (
                       <p className={`text-xs mt-1 font-medium ${needsPayment ? 'text-amber-700' : 'text-green-700'}`}>
-                        {needsPayment ? '{t.notPaidYet}' : '{t.paidByRs}'}
+                        {needsPayment ? t.notPaidYet : t.paidByRs}
                       </p>
                     )}
                   </div>
