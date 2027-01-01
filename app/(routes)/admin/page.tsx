@@ -23,6 +23,11 @@ const SYSTEM_ACTION_STYLE: Record<string, string> = {
   logout: 'border-gray-200 bg-gray-50 text-gray-700',
 };
 
+/** Database rows can have a null prototype; client components need plain objects. */
+function plain<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 const SERVER_LEVEL_STYLE: Record<string, string> = {
   info: 'border-gray-200 bg-gray-50 text-gray-700',
   warn: 'border-amber-200 bg-amber-50 text-amber-700',
@@ -125,19 +130,19 @@ export default async function AdminPage() {
         badge={`${pendingRs.length} ${t.waitingForApproval}`}
         defaultOpen
       >
-        <RsAccountsPanel accounts={rsAccounts as any} />
+        <RsAccountsPanel accounts={plain(rsAccounts) as any} />
       </AdminSection>
 
       <AdminSection title={t.listingsWaiting} badge={data.pending.length} defaultOpen={data.pending.length > 0}>
-        <PendingListingsPanel properties={data.pending as any} />
+        <PendingListingsPanel properties={plain(data.pending) as any} />
       </AdminSection>
 
       <AdminSection title={t.adRequests} badge={pendingAds.length} defaultOpen={pendingAds.length > 0}>
-        <PendingAdsPanel ads={pendingAds as any} />
+        <PendingAdsPanel ads={plain(pendingAds) as any} />
       </AdminSection>
 
       <AdminSection title={t.allUsers} badge={data.users.length} defaultOpen={false}>
-        <UsersPanel users={data.users as any} domainBans={(data.domainBans || []) as any} />
+        <UsersPanel users={plain(data.users) as any} domainBans={plain(data.domainBans || []) as any} />
       </AdminSection>
 
       <AdminSection title={t.allAdCampaigns} badge={data.ads.length} defaultOpen={false}>
