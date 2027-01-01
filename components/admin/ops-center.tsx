@@ -891,7 +891,7 @@ export function OpsCenter({ t }: { t: OpsText }) {
               <div className="border-t pt-3">
                 <h4 className="font-semibold">{t.adminListTitle}</h4>
                 <div className="mt-2 overflow-x-auto rounded-md border">
-                  <table className="w-full text-sm">
+                  <table className="w-full min-w-[680px] text-sm">
                     <thead className="bg-gray-50 text-left">
                       <tr>
                         <th className="p-2">{t.adminNameCol}</th>
@@ -905,9 +905,9 @@ export function OpsCenter({ t }: { t: OpsText }) {
                         const isSuper = Number(a.is_super_admin || 0) === 1;
                         return (
                           <tr key={a.id} className="border-t">
-                            <td className="p-2">{a.full_name}</td>
-                            <td className="p-2 break-all">{a.email}</td>
-                            <td className="p-2">
+                            <td className="p-2 whitespace-nowrap">{a.full_name}</td>
+                            <td className="p-2 whitespace-nowrap">{a.email}</td>
+                            <td className="p-2 whitespace-nowrap">
                               <span className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-medium ${isSuper ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-gray-200 bg-gray-50 text-gray-700'}`}>
                                 {isSuper ? t.adminRoleSuper : t.adminRoleStandard}
                               </span>
