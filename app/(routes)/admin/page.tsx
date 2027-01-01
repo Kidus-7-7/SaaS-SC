@@ -6,14 +6,12 @@ import { adminOverview, listLogs } from '@/lib/db';
 import { isLang } from '@/lib/i18n';
 import { cachedDictionary } from '@/lib/ops/cache';
 import { logActivity } from '@/lib/activity';
-import { AdminActions } from '@/components/admin/admin-actions';
 import { AdminSection } from '@/components/admin/admin-section';
-import { RsReviewEmail } from '@/components/admin/rs-review-email';
-import { RsDeleteAccount } from '@/components/admin/rs-delete';
-import { RejectWithReason } from '@/components/admin/reject-reason';
 import { formatCurrency } from '@/lib/utils/format';
 import { adTypeLabel } from '@/lib/utils/ads';
 import { OpsCenter } from '@/components/admin/ops-center';
+import { UsersPanel } from '@/components/admin/users-panel';
+import { RsAccountsPanel, PendingListingsPanel, PendingAdsPanel } from '@/components/admin/moderation-panels';
 
 const SYSTEM_ACTION_STYLE: Record<string, string> = {
   create: 'border-green-200 bg-green-50 text-green-700',
@@ -127,140 +125,19 @@ export default async function AdminPage() {
         badge={`${pendingRs.length} ${t.waitingForApproval}`}
         defaultOpen
       >
-        {rsAccounts.length === 0 ? (
-          <p className="text-gray-600 text-sm">{t.noRsAccountYet}</p>
-        ) : (
-          <div className="space-y-3">
-            {rsAccounts.map((acc: any) => {
-              const status = acc.rs_status || 'pending';
-              const company = acc.agency || acc.full_name;
-              const badge =
-                status === 'approved'
-                  ? 'border-green-200 bg-green-50 text-green-700'
-                  : status === 'rejected'
-                    ? 'border-red-200 bg-red-50 text-red-700'
-                    : 'border-amber-200 bg-amber-50 text-amber-700';
-              return (
-                <div key={acc.id} className="rounded-lg border p-4 flex flex-col lg:flex-row lg:items-start justify-between gap-4">
-                  <div className="text-sm space-y-1 min-w-0">
-                    <p className="font-medium text-base">
-                      {company}{' '}
-                      <span className={`rounded-full border px-2 py-0.5 text-xs font-medium capitalize ${badge}`}>{status}</span>
-                    </p>
-                    <p className="text-gray-600">{acc.full_name} · {acc.email} · {acc.phone || 'no phone'}</p>
-                    {acc.bio && <p className="text-gray-700 max-w-2xl">{acc.bio}</p>}
-                    <p className="text-gray-600">
-                      {t.license} {acc.license_number || t.notGiven} · {t.certificate} {acc.certificate_no || t.notGiven} · {t.issuedBy} {acc.certificate_issuer || t.notGiven}
-                    </p>
-                    <p className="text-gray-600 break-all">
-                      {t.website}{' '}
-                      {acc.website ? (
-                        <a href={acc.website} target="_blank" rel="noreferrer" className="font-medium underline">{acc.website}</a>
-                      ) : t.notGiven}
-                    </p>
-                    <p className="text-gray-600">
-                      {t.totalSites} {acc.total_sites} · {t.activeSites} {acc.active_sites} · {t.completedSales} {acc.completed_sales} · {t.developingSites} {acc.developing_sites}
-                    </p>
-                    {acc.certificate_url && (
-                      <a href={acc.certificate_url} target="_blank" rel="noreferrer" className="inline-block font-medium underline">
-                        {t.openCertificateFile}
-                      </a>
-                    )}
-                  </div>
-                  <div className="flex flex-col gap-2 shrink-0 lg:max-w-xs w-full lg:w-auto">
-                    <div className="flex flex-wrap gap-2">
-                      {status !== 'approved' && (
-                        <>
-                          <AdminActions id={acc.id} action="approve_rs" label={t.approve} variant="default" />
-                          <RejectWithReason id={acc.id} action="reject_rs" entity="RS account" name={company} />
-                        </>
-                      )}
-                      <RsDeleteAccount id={acc.id} company={company} approved={status === 'approved'} />
-                    </div>
-                    <RsReviewEmail id={acc.id} company={company} email={acc.email} />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        <RsAccountsPanel accounts={rsAccounts as any} />
       </AdminSection>
 
       <AdminSection title={t.listingsWaiting} badge={data.pending.length} defaultOpen={data.pending.length > 0}>
-        {data.pending.length === 0 ? (
-          <p className="text-gray-600 text-sm">{t.nothingWaiting}</p>
-        ) : (
-          <div className="space-y-3">
-            {data.pending.map((property: any) => (
-              <div key={property.id} className="rounded-lg border p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div>
-                  <Link href={`/properties/${property.id}`} className="font-medium hover:underline">{property.title}</Link>
-                  <p className="text-sm text-gray-600">
-                    {formatCurrency(property.price)} · {property.sub_city} · by {property.owner_name} ({property.owner_email})
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <AdminActions id={property.id} action="approve_listing" label={t.approve} variant="default" />
-                  <RejectWithReason id={property.id} action="reject_listing" entity="listing" name={property.title} />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        <PendingListingsPanel properties={data.pending as any} />
       </AdminSection>
 
       <AdminSection title={t.adRequests} badge={pendingAds.length} defaultOpen={pendingAds.length > 0}>
-        {pendingAds.length === 0 ? (
-          <p className="text-gray-600 text-sm">{t.noAdRequestWaiting}</p>
-        ) : (
-          <div className="space-y-3">
-            {pendingAds.map((ad: any) => {
-              const needsPayment = ad.owner_role === 'rs' && Number(ad.paid_count || 0) === 0;
-              return (
-                <div key={ad.id} className="rounded-lg border p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                  <div>
-                    <p className="font-medium">{ad.advertiser} — {ad.title}</p>
-                    <p className="text-sm text-gray-600">{adTypeLabel(ad.ad_type)} · {ad.slot} · {formatCurrency(ad.price)} / month</p>
-                    {ad.owner_role === 'rs' && (
-                      <p className={`text-xs mt-1 font-medium ${needsPayment ? 'text-amber-700' : 'text-green-700'}`}>
-                        {needsPayment ? t.notPaidYet : t.paidByRs}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex gap-2">
-                    {!needsPayment && <AdminActions id={ad.id} action="approve_ad" label={t.approve} variant="default" />}
-                    <AdminActions id={ad.id} action="reject_ad" label={t.reject} variant="destructive" />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+        <PendingAdsPanel ads={pendingAds as any} />
       </AdminSection>
 
       <AdminSection title={t.allUsers} badge={data.users.length} defaultOpen={false}>
-        <div className="overflow-x-auto rounded-lg border">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 text-left">
-              <tr>
-                <th className="p-3">{t.name}</th>
-                <th className="p-3">{t.email}</th>
-                <th className="p-3">{t.role}</th>
-                <th className="p-3">{t.joined}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.users.map((u: any) => (
-                <tr key={u.id} className="border-t">
-                  <td className="p-3">{u.full_name}</td>
-                  <td className="p-3">{u.email}</td>
-                  <td className="p-3 capitalize">{u.role === 'rs' ? `${t.rsCompanyStatus} (${u.rs_status || 'pending'})` : u.role}</td>
-                  <td className="p-3">{new Date(u.created_at).toLocaleDateString()}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <UsersPanel users={data.users as any} domainBans={(data.domainBans || []) as any} />
       </AdminSection>
 
       <AdminSection title={t.allAdCampaigns} badge={data.ads.length} defaultOpen={false}>

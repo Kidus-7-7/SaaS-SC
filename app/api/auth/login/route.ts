@@ -1,12 +1,17 @@
 import { NextResponse } from 'next/server';
 import { assertLogin, createToken, sessionCookie } from '@/lib/auth';
-import { logActivity } from '@/lib/activity';
+import { isEmailDomainBanned } from '@/lib/db';
+import { logActivity, logServer } from '@/lib/activity';
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
     const user = assertLogin(String(body.email || ''), String(body.password || ''));
     if (!user) return NextResponse.json({ error: 'Wrong email or password.' }, { status: 401 });
+    if (isEmailDomainBanned(String(user.email))) {
+      logServer({ level: 'warn', action: 'login_blocked', summary: 'Blocked login from a banned email domain', detail: `Email: ${user.email}` });
+      return NextResponse.json({ error: 'This email domain is blocked. Contact support@addisbalebet.com if you think this is a mistake.' }, { status: 403 });
+    }
     if (user.phone_verified === 0) {
       return NextResponse.json(
         {
@@ -21,7 +26,7 @@ export async function POST(request: Request) {
     }
     if (user.email_verified === 0) {
       return NextResponse.json(
-        { error: 'Confirm your email first. We sent you a code.', verification_required: true, email: user.email },
+        { error: 'Confirm your email first. We sent you a code.', verification_required: true, via: 'email', delivery: 'email', email: user.email },
         { status: 403 }
       );
     }

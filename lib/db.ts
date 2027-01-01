@@ -399,6 +399,17 @@ function migrate(db: DatabaseSync) {
       created_by TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    -- Email domains blocked by an admin. No new sign-up, login or email change can use them.
+    CREATE TABLE IF NOT EXISTS email_domain_bans (
+      id TEXT PRIMARY KEY,
+      domain TEXT NOT NULL UNIQUE,
+      reason TEXT,
+      created_by TEXT,
+      created_by_name TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_domain_bans_domain ON email_domain_bans (domain);
   `);
 
   // Added for Chapa payments: plan bought and the provider reference after verification.
@@ -1404,7 +1415,7 @@ export function adminOverview() {
     SELECT p.*, u.full_name AS owner_name, u.email AS owner_email
     FROM properties p LEFT JOIN users u ON u.id = p.owner_id
     WHERE p.status = 'pending' ORDER BY p.created_at DESC`).all() as Row[];
-  const users = db.prepare('SELECT id, email, full_name, role, rs_status, created_at FROM users ORDER BY created_at DESC').all() as Row[];
+  const users = db.prepare('SELECT id, email, full_name, phone, role, rs_status, email_verified, phone_verified, is_super_admin, created_at FROM users ORDER BY created_at DESC').all() as Row[];
   const rsAccounts = db.prepare(`
     SELECT id, email, full_name, phone, agency, bio, license_number, website, certificate_no, certificate_issuer,
            certificate_url, total_sites, active_sites, completed_sales, developing_sites, rs_status, created_at
@@ -1423,6 +1434,7 @@ export function adminOverview() {
     counts,
     ads: listAllAds(),
     rsAccounts,
+    domainBans: listDomainBans(),
   };
 }
 
@@ -1648,6 +1660,101 @@ export function listAdminAccounts() {
   return getDb()
     .prepare("SELECT id, full_name, email, is_super_admin, created_at FROM users WHERE role = 'admin' ORDER BY is_super_admin DESC, created_at ASC, rowid ASC")
     .all() as Row[];
+}
+
+export function getEmailDomain(email: string) {
+  const clean = String(email || '').trim().toLowerCase();
+  const at = clean.lastIndexOf('@');
+  return at > 0 ? clean.slice(at + 1) : '';
+}
+
+/** Email domains blocked by an admin. */
+export function listDomainBans() {
+  return getDb().prepare('SELECT * FROM email_domain_bans ORDER BY created_at DESC, rowid DESC').all() as Row[];
+}
+
+export function getDomainBan(domain: string) {
+  const clean = String(domain || '').trim().toLowerCase();
+  if (!clean) return null;
+  return (getDb().prepare('SELECT * FROM email_domain_bans WHERE domain = ?').get(clean) as Row | undefined) || null;
+}
+
+export function getDomainBanById(id: string) {
+  return (getDb().prepare('SELECT * FROM email_domain_bans WHERE id = ?').get(id) as Row | undefined) || null;
+}
+
+export function isEmailDomainBanned(email: string) {
+  const domain = getEmailDomain(email);
+  return domain ? Boolean(getDomainBan(domain)) : false;
+}
+
+export function createDomainBan(input: { domain: string; reason: string; createdBy?: string | null; createdByName?: string | null }) {
+  const id = randomUUID();
+  const domain = String(input.domain || '').trim().toLowerCase();
+  getDb()
+    .prepare('INSERT INTO email_domain_bans (id, domain, reason, created_by, created_by_name) VALUES (?,?,?,?,?)')
+    .run(id, domain, String(input.reason || '').slice(0, 300), input.createdBy ?? null, input.createdByName ?? null);
+  return getDomainBanById(id);
+}
+
+export function deleteDomainBan(id: string) {
+  const row = getDomainBanById(id);
+  if (!row) return null;
+  getDb().prepare('DELETE FROM email_domain_bans WHERE id = ?').run(id);
+  return row;
+}
+
+/** Change a user's email after an admin correction. The new address must be checked before login. */
+export function updateUserEmail(userId: string, email: string) {
+  const clean = String(email || '').trim().toLowerCase();
+  getDb().prepare('UPDATE users SET email = ?, email_verified = 0 WHERE id = ?').run(clean, userId);
+  revokeSessionsForUser(userId);
+}
+
+/** End every active login for one account. */
+export function revokeSessionsForUser(userId: string) {
+  return Number((getDb().prepare('UPDATE sessions SET revoked = 1 WHERE revoked = 0 AND user_id = ?').run(userId) as { changes?: number }).changes || 0);
+}
+
+/** End every active login for accounts on a banned email domain. */
+export function revokeSessionsForDomain(domain: string) {
+  const clean = String(domain || '').trim().toLowerCase();
+  const users = getDb().prepare("SELECT id FROM users WHERE lower(substr(email, instr(email, '@') + 1)) = ?").all(clean) as Row[];
+  let total = 0;
+  for (const u of users) total += revokeSessionsForUser(String(u.id));
+  return { users: users.length, sessions: total };
+}
+
+/** Delete an account and every row it owns. Admin accounts are refused here. */
+export function deleteUserAccount(userId: string) {
+  const db = getDb();
+  const user = db.prepare('SELECT id, role, email FROM users WHERE id = ?').get(userId) as Row | undefined;
+  if (!user || user.role === 'admin') return false;
+
+  const props = db.prepare('SELECT id FROM properties WHERE owner_id = ? OR agent_id = ?').all(userId, userId) as Row[];
+  for (const p of props) {
+    db.prepare('DELETE FROM property_views WHERE property_id = ?').run(p.id);
+    db.prepare('DELETE FROM saved_properties WHERE property_id = ?').run(p.id);
+    db.prepare('DELETE FROM alert_messages WHERE property_id = ?').run(p.id);
+  }
+  const searches = db.prepare('SELECT id FROM saved_searches WHERE user_id = ?').all(userId) as Row[];
+  for (const s of searches) db.prepare('DELETE FROM alert_messages WHERE saved_search_id = ?').run(s.id);
+
+  db.prepare('DELETE FROM properties WHERE owner_id = ? OR agent_id = ?').run(userId, userId);
+  db.prepare('DELETE FROM ads WHERE user_id = ?').run(userId);
+  db.prepare('DELETE FROM messages WHERE sender_id = ?').run(userId);
+  db.prepare('DELETE FROM forum_posts WHERE user_id = ?').run(userId);
+  db.prepare('DELETE FROM forum_topics WHERE user_id = ?').run(userId);
+  db.prepare('DELETE FROM saved_properties WHERE user_id = ?').run(userId);
+  db.prepare('DELETE FROM saved_searches WHERE user_id = ?').run(userId);
+  db.prepare('DELETE FROM notifications WHERE user_id = ?').run(userId);
+  db.prepare('DELETE FROM agent_reviews WHERE user_id = ? OR agent_id = ?').run(userId, userId);
+  db.prepare('DELETE FROM property_views WHERE viewer_id = ?').run(userId);
+  db.prepare('DELETE FROM subscriptions WHERE user_id = ?').run(userId);
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+  if (user.email) db.prepare('DELETE FROM email_codes WHERE email = ?').run(String(user.email).toLowerCase());
+  db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+  return true;
 }
 
 /** An admin approves or rejects a Real Estate (RS) account. A rejection keeps the admin's reason. */

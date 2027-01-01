@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { findUserByEmail } from '@/lib/db';
+import { findUserByEmail, isEmailDomainBanned } from '@/lib/db';
 import { sendCodeTo } from '@/lib/auth';
 
 export async function POST(request: Request) {
@@ -7,6 +7,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     const email = String(body.email || '').trim().toLowerCase();
     if (!email) return NextResponse.json({ error: 'Enter your email.' }, { status: 400 });
+    if (isEmailDomainBanned(email)) return NextResponse.json({ error: 'This email domain is blocked.' }, { status: 403 });
 
     const user = findUserByEmail(email);
     // Say nothing about accounts that do not exist or are already verified.

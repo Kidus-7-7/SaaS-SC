@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { setPropertyStatus, setAdStatus, getProperty, getAd, adHasCompletedPayment, adminOverview, deleteProperty, findUserById, setRsStatus, deleteRsAccount, createNotification, deleteUser } from '@/lib/db';
+import {
+  setPropertyStatus, setAdStatus, getProperty, getAd, adHasCompletedPayment, adminOverview, deleteProperty,
+  findUserById, findUserByEmail, setRsStatus, deleteRsAccount, createNotification, deleteUserAccount,
+  updateUserEmail, isEmailDomainBanned, getDomainBan, createDomainBan, deleteDomainBan, revokeSessionsForDomain,
+  listAdminAccounts, getEmailDomain,
+} from '@/lib/db';
 import { AD_SHOWN_DAYS, adSlotLabel } from '@/lib/utils/ads';
 import { alertMatchingSearches } from '@/lib/alerts';
 import { notifyUser } from '@/lib/notify';
@@ -12,6 +17,20 @@ export async function GET() {
   if (!user || user.role !== 'admin') return NextResponse.json({ error: 'Admins only.' }, { status: 403 });
   logActivity(user, { action: 'read', entity: 'admin_panel', summary: 'Viewed the admin data' });
   return NextResponse.json(adminOverview());
+}
+
+/** Accept "example.com", "@example.com" or "name@example.com" and return the domain. */
+function normalizeEmailDomain(value: unknown): string {
+  let text = String(value ?? '').trim().toLowerCase();
+  const at = text.lastIndexOf('@');
+  if (at >= 0) text = text.slice(at + 1);
+  return text.replace(/^\.+|\.+$/g, '');
+}
+
+const DOMAIN_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+
+function targetDomainIsAdmin(domain: string) {
+  return listAdminAccounts().some((admin) => getEmailDomain(String(admin.email)) === domain);
 }
 
 export async function POST(request: Request) {
@@ -194,16 +213,98 @@ export async function POST(request: Request) {
 
   if (action === 'delete_user') {
     const target = findUserById(id);
-    if (!target || (target.role !== 'agent' && target.role !== 'user')) {
-      return NextResponse.json({ error: 'Agent or buyer account not found.' }, { status: 404 });
+    if (!target) return NextResponse.json({ error: 'Account not found.' }, { status: 404 });
+    if (target.role === 'admin') {
+      return NextResponse.json({ error: 'Admin accounts are managed from the Operations Center.' }, { status: 403 });
     }
-    deleteUser(id);
+    const reason = String(body.reason || '').trim();
+    if (reason.length < 5) return NextResponse.json({ error: 'Enter a reason for deleting this account (at least 5 characters).' }, { status: 400 });
+    if (body.confirm !== true) return NextResponse.json({ error: 'Deleting this account needs a confirmation.' }, { status: 400 });
+    deleteUserAccount(id);
     logActivity(user, {
       action: 'delete',
       entity: 'user',
       entityId: id,
-      summary: `Deleted the ${target.role} account "${target.full_name}"`,
+      summary: `Deleted the ${target.role} account "${target.full_name}" (${target.email})`,
+      detail: `Reason: ${reason}`,
     });
+    logServer({ level: 'warn', action: 'user_delete', summary: `Deleted the ${target.role} account "${target.full_name}" (${target.email})`, detail: `Reason: ${reason}`, actor: user });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === 'update_user_email') {
+    const target = findUserById(id);
+    if (!target) return NextResponse.json({ error: 'Account not found.' }, { status: 404 });
+    if (target.role === 'admin') {
+      return NextResponse.json({ error: 'Admin accounts are managed from the Operations Center.' }, { status: 403 });
+    }
+    const newEmail = String(body.email || '').trim().toLowerCase();
+    if (newEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+      return NextResponse.json({ error: 'Enter a valid email address.' }, { status: 400 });
+    }
+    const reason = String(body.reason || '').trim();
+    if (reason.length < 5) return NextResponse.json({ error: 'Enter a reason for correcting this email (at least 5 characters).' }, { status: 400 });
+    if (body.confirm !== true) return NextResponse.json({ error: 'Changing this email needs a confirmation.' }, { status: 400 });
+    if (newEmail === String(target.email || '').toLowerCase()) {
+      return NextResponse.json({ error: 'That is the same email. Enter the corrected email.' }, { status: 400 });
+    }
+    if (findUserByEmail(newEmail)) return NextResponse.json({ error: 'Another account already uses this email.' }, { status: 409 });
+    if (isEmailDomainBanned(newEmail)) return NextResponse.json({ error: 'This email domain is banned. Remove the ban first or use another email.' }, { status: 400 });
+    try {
+      updateUserEmail(id, newEmail);
+    } catch {
+      return NextResponse.json({ error: 'Could not change this email. It may already be in use.' }, { status: 409 });
+    }
+    logActivity(user, {
+      action: 'update',
+      entity: 'user',
+      entityId: id,
+      summary: `Corrected the email for ${target.full_name}: ${target.email} to ${newEmail}`,
+      detail: `The account must verify the new email before login. Reason: ${reason}`,
+    });
+    logServer({ level: 'warn', action: 'user_email', summary: `Corrected the email for ${target.full_name} (${target.email} to ${newEmail})`, detail: `Reason: ${reason}`, actor: user });
+    return NextResponse.json({ ok: true, email: newEmail, needs_verification: true });
+  }
+
+  if (action === 'ban_email_domain') {
+    const domain = normalizeEmailDomain(body.domain);
+    const reason = String(body.reason || '').trim();
+    if (!domain || domain.length > 180 || !DOMAIN_PATTERN.test(domain)) {
+      return NextResponse.json({ error: 'Enter a valid email domain, for example example.com.' }, { status: 400 });
+    }
+    if (reason.length < 5) return NextResponse.json({ error: 'Enter a reason for banning this domain (at least 5 characters).' }, { status: 400 });
+    if (body.confirm !== true) return NextResponse.json({ error: 'Banning this domain needs a confirmation.' }, { status: 400 });
+    if (targetDomainIsAdmin(domain)) {
+      return NextResponse.json({ error: 'This domain belongs to an admin account. It cannot be banned.' }, { status: 400 });
+    }
+    if (getDomainBan(domain)) return NextResponse.json({ error: 'This domain is already banned.' }, { status: 400 });
+    const ban = createDomainBan({ domain, reason, createdBy: user.id, createdByName: `${user.full_name} (${user.email})` });
+    const ended = revokeSessionsForDomain(domain);
+    logActivity(user, {
+      action: 'ban',
+      entity: 'email_domain',
+      entityId: ban?.id || null,
+      summary: `Banned email domain "${domain}"`,
+      detail: `Result: ${ended.users} account(s) affected; ${ended.sessions} active session(s) ended. Reason: ${reason}`,
+    });
+    logServer({ level: 'warn', action: 'domain_ban', summary: `Banned email domain "${domain}"`, detail: `Result: ${ended.users} account(s) affected; ${ended.sessions} active session(s) ended. Reason: ${reason}`, actor: user });
+    return NextResponse.json({ ok: true, domain, ban });
+  }
+
+  if (action === 'unban_email_domain') {
+    const reason = String(body.reason || '').trim();
+    if (reason.length < 5) return NextResponse.json({ error: 'Enter a reason for removing this ban (at least 5 characters).' }, { status: 400 });
+    if (body.confirm !== true) return NextResponse.json({ error: 'Removing this ban needs a confirmation.' }, { status: 400 });
+    const removed = deleteDomainBan(id);
+    if (!removed) return NextResponse.json({ error: 'Domain ban not found.' }, { status: 404 });
+    logActivity(user, {
+      action: 'delete',
+      entity: 'email_domain',
+      entityId: removed.id,
+      summary: `Removed the ban on email domain "${removed.domain}"`,
+      detail: `Reason: ${reason}`,
+    });
+    logServer({ level: 'warn', action: 'domain_unban', summary: `Removed the ban on email domain "${removed.domain}"`, detail: `Reason: ${reason}`, actor: user });
     return NextResponse.json({ ok: true });
   }
 

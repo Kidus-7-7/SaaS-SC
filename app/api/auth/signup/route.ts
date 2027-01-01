@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createUser, findUserByEmail, findUserByPhone, deleteUser, updateUserFields } from '@/lib/db';
+import { createUser, findUserByEmail, findUserByPhone, deleteUser, updateUserFields, isEmailDomainBanned } from '@/lib/db';
 import { sendPhoneCode, keepPhoneCode } from '@/lib/auth';
 import { normalizePhone } from '@/lib/utils/phone';
 import { sendEmail } from '@/lib/email';
@@ -43,6 +43,7 @@ export async function POST(request: Request) {
     const fullName = field('full_name').trim();
 
     if (!email || !email.includes('@')) return NextResponse.json({ error: 'Enter a valid email address.' }, { status: 400 });
+    if (isEmailDomainBanned(email)) return NextResponse.json({ error: 'Sign up is not allowed for this email domain.' }, { status: 403 });
     if (password.length < 6) return NextResponse.json({ error: 'The password must have at least 6 characters.' }, { status: 400 });
     if (!fullName) return NextResponse.json({ error: 'Enter your full name.' }, { status: 400 });
 
