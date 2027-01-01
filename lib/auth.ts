@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { cache } from 'react';
 import { cookies } from 'next/headers';
-import { DATA_DIR, findUserById, findUserByEmail, verifyPassword, saveEmailCode, savePhoneCode } from '@/lib/db';
+import { DATA_DIR, findUserById, findUserByEmail, verifyPassword, saveEmailCode, savePhoneCode, createSession, sessionIsActive, touchSession, revokeSession, getAppSetting } from '@/lib/db';
 import { sendEmail } from '@/lib/email';
 import { sendSms, smsConfigured } from '@/lib/sms';
 
@@ -15,8 +15,14 @@ function sign(value: string) {
   return createHmac('sha256', SECRET).update(value).digest('base64url');
 }
 
+export function sessionEpoch() {
+  const raw = Number(getAppSetting('session_epoch') || '0');
+  return Number.isFinite(raw) ? raw : 0;
+}
+
 export function createToken(userId: string) {
-  const payload = Buffer.from(JSON.stringify({ uid: userId, exp: Date.now() + MAX_AGE * 1000 })).toString('base64url');
+  const sid = createSession(userId);
+  const payload = Buffer.from(JSON.stringify({ uid: userId, sid, epoch: sessionEpoch(), exp: Date.now() + MAX_AGE * 1000 })).toString('base64url');
   return `${payload}.${sign(payload)}`;
 }
 
@@ -124,6 +130,10 @@ export function readToken(token: string): string | null {
   try {
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString());
     if (typeof data.exp !== 'number' || data.exp < Date.now()) return null;
+    // A force logout raises the session epoch, so old cookies stop working at once.
+    if (Number(data.epoch || 0) !== sessionEpoch()) return null;
+    if (!data.sid || !sessionIsActive(String(data.sid))) return null;
+    touchSession(String(data.sid));
     return data.uid as string;
   } catch {
     return null;
@@ -140,7 +150,14 @@ export type SessionUser = {
   avatar_url?: string | null;
   /** Real Estate (RS) accounts: pending, approved or rejected by an admin. */
   rs_status?: string | null;
+  /** 1 for a Super Admin, who can open the Maintenance & Operations Center. */
+  is_super_admin?: number | null;
 };
+
+/** Only a Super Admin can use the Maintenance & Operations Center. */
+export function isSuperAdmin(user: { role?: string; is_super_admin?: number | boolean | null } | null | undefined) {
+  return user?.role === 'admin' && Number(user.is_super_admin || 0) === 1;
+}
 
 /**
  * The signed-in user, read once for each page load.
@@ -187,5 +204,16 @@ export function sessionCookie(token: string) {
 
 export async function clearSession() {
   const store = await cookies();
+  const token = store.get(COOKIE)?.value;
+  if (token) {
+    // Stop this one session on the server too, so the old cookie cannot be used again.
+    const payload = token.split('.')[0];
+    try {
+      const data = JSON.parse(Buffer.from(payload, 'base64url').toString());
+      if (data?.sid) revokeSession(String(data.sid));
+    } catch {
+      // A broken cookie is simply cleared.
+    }
+  }
   store.delete(COOKIE);
 }

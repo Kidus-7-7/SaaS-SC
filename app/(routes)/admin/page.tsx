@@ -1,9 +1,10 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { cookies } from 'next/headers';
-import { getSessionUser } from '@/lib/auth';
+import { getSessionUser, isSuperAdmin } from '@/lib/auth';
 import { adminOverview, listLogs } from '@/lib/db';
-import { getDictionary, isLang } from '@/lib/i18n';
+import { isLang } from '@/lib/i18n';
+import { cachedDictionary } from '@/lib/ops/cache';
 import { logActivity } from '@/lib/activity';
 import { AdminActions } from '@/components/admin/admin-actions';
 import { AdminSection } from '@/components/admin/admin-section';
@@ -12,6 +13,7 @@ import { RsDeleteAccount } from '@/components/admin/rs-delete';
 import { RejectWithReason } from '@/components/admin/reject-reason';
 import { formatCurrency } from '@/lib/utils/format';
 import { adTypeLabel } from '@/lib/utils/ads';
+import { OpsCenter } from '@/components/admin/ops-center';
 
 const SYSTEM_ACTION_STYLE: Record<string, string> = {
   create: 'border-green-200 bg-green-50 text-green-700',
@@ -64,8 +66,9 @@ export default async function AdminPage() {
   const user = await getSessionUser();
   const cookieStore = await cookies();
   const lang = isLang(cookieStore.get('lang')?.value) ? cookieStore.get('lang')!.value : 'en';
-  const t = getDictionary(lang as 'en' | 'am').admin;
+  const t = cachedDictionary(lang as 'en' | 'am').admin;
   if (!user) redirect('/login');
+  const superAdmin = isSuperAdmin(user);
   if (user.role !== 'admin') {
     return (
       <div className="max-w-3xl mx-auto px-4 py-16 text-center">
@@ -93,9 +96,16 @@ export default async function AdminPage() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div>
-        <h1 className="text-3xl font-bold">{t.platformAdmin}</h1>
+        <h1 className="flex flex-wrap items-center gap-2 text-3xl font-bold">
+          {t.platformAdmin}
+          {superAdmin && (
+            <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">{t.ops.superAdminBadge}</span>
+          )}
+        </h1>
         <p className="text-gray-600 mt-1">{t.platformSubtitle}</p>
       </div>
+
+      {superAdmin && <OpsCenter t={t.ops} />}
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         {[

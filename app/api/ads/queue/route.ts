@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { estimateQueueForSlot } from '@/lib/db';
 import { AD_SLOT_VALUES } from '@/lib/utils/ads';
+import { cached } from '@/lib/ops/cache';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,5 +11,7 @@ export async function GET(request: Request) {
   if (!AD_SLOT_VALUES.includes(slot)) {
     return NextResponse.json({ error: 'Unknown ad place.' }, { status: 400 });
   }
-  return NextResponse.json({ slot, ...estimateQueueForSlot(slot) });
+  const day = new Date().toISOString().slice(0, 10);
+  const estimate = cached('query', `queue:${slot}:${day}`, 10000, () => estimateQueueForSlot(slot));
+  return NextResponse.json({ slot, ...estimate });
 }

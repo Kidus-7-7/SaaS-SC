@@ -4,6 +4,7 @@ import { createAd, createPendingAdPayment, markPaymentFailed } from '@/lib/db';
 import { AD_TYPE_VALUES, AD_SLOT_VALUES, AD_SHOWN_DAYS, adSlotPrice, adSlotLabel, adTypeLabel } from '@/lib/utils/ads';
 import { chapaConfigured, initializePayment } from '@/lib/chapa';
 import { logActivity, logServer } from '@/lib/activity';
+import { maintenanceForRequest, flagEnabled } from '@/lib/ops/settings';
 
 /**
  * An approved Real Estate (RS) account books an ad and starts the payment.
@@ -12,12 +13,18 @@ import { logActivity, logServer } from '@/lib/activity';
  */
 export async function POST(request: Request) {
   const user = await getSessionUser();
+  const maintenance = maintenanceForRequest(request, user?.role);
+  if (maintenance) return NextResponse.json({ error: maintenance }, { status: 503 });
   if (!user) return NextResponse.json({ error: 'Log in to book and pay for an ad.' }, { status: 401 });
   if (user.role !== 'rs' || !canPublishAds(user)) {
     return NextResponse.json(
       { error: 'Only approved Real Estate (RS) accounts can book and pay for ads from the RS dashboard.' },
       { status: 403 },
     );
+  }
+
+  if (!flagEnabled('ad_submissions')) {
+    return NextResponse.json({ error: 'New ad submissions are paused by the administrator. Please try again later.' }, { status: 403 });
   }
 
   const body = await request.json().catch(() => ({}));

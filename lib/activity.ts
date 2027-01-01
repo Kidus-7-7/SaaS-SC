@@ -33,7 +33,7 @@ export function logActivityFor(
 
 /** Server log: a server event such as a start-up, a payment result or a failed email. */
 export function logServer(input: {
-  level?: 'info' | 'warn' | 'error';
+  level?: 'info' | 'warn' | 'error' | 'critical';
   action: string;
   summary: string;
   detail?: string | null;

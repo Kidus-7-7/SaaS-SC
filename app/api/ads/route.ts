@@ -3,9 +3,12 @@ import { getSessionUser, canPublishAds } from '@/lib/auth';
 import { createAd } from '@/lib/db';
 import { AD_TYPE_VALUES, AD_SLOT_VALUES, adSlotPrice } from '@/lib/utils/ads';
 import { logActivity } from '@/lib/activity';
+import { maintenanceForRequest, flagEnabled } from '@/lib/ops/settings';
 
 export async function POST(request: Request) {
   const user = await getSessionUser();
+  const maintenance = maintenanceForRequest(request, user?.role);
+  if (maintenance) return NextResponse.json({ error: maintenance }, { status: 503 });
   if (!user) return NextResponse.json({ error: 'Log in to book an ad.' }, { status: 401 });
   // Real Estate (RS) accounts book and pay from the RS dashboard, so no RS ad skips payment.
   if (user.role === 'rs') {
@@ -19,6 +22,10 @@ export async function POST(request: Request) {
       { error: 'Only Real Estate (RS) company accounts and admins can book ads. Sign up as a Real Estate company to book a slot.' },
       { status: 403 },
     );
+  }
+
+  if (!flagEnabled('ad_submissions')) {
+    return NextResponse.json({ error: 'New ad submissions are paused by the administrator. Please try again later.' }, { status: 403 });
   }
 
   const body = await request.json();

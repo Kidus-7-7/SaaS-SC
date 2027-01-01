@@ -2,13 +2,16 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { pickAdForSlot } from '@/lib/db';
 import { isRemoteImage } from '@/lib/utils/images';
+import { cached } from '@/lib/ops/cache';
 
 // One ad per day per slot. The ad changes at 00:00 UTC (03:00 Addis time),
 // so every active ad with paid days left gets a turn in a fair queue.
 // All visitors see the same ad on the same day.
 
 export function AdSlot({ slot, className = '' }: { slot: 'home' | 'home2' | 'sidebar' | 'list' | 'list2'; className?: string }) {
-  const ad = pickAdForSlot(slot);
+  // Short app cache so a busy page does not pick the same slot many times per second.
+  const day = new Date().toISOString().slice(0, 10);
+  const ad = cached('app', `ad:${slot}:${day}`, 15000, () => pickAdForSlot(slot));
   if (!ad) return null;
 
   return (

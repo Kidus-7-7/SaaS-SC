@@ -57,7 +57,22 @@ export function isDemoAddress(address: string) {
   return DEMO_DOMAINS.includes(domain);
 }
 
+/** Send one email and keep a job record for the Operations Center. */
 export async function sendEmail(input: { to: string; subject: string; text: string }): Promise<{ ok: boolean; reason?: string }> {
+  const { flagEnabled } = await import('@/lib/ops/settings');
+  if (!flagEnabled('outgoing_emails')) {
+    return { ok: false, reason: 'Outgoing emails are turned off by the administrator' };
+  }
+  if (isDemoAddress(input.to)) return { ok: false, reason: `${input.to} is a demo address, so nothing was sent` };
+  const { recordEmailJob, finishEmailJob } = await import('@/lib/ops/jobs');
+  const jobId = recordEmailJob(input);
+  const result = await deliverEmailRaw(input);
+  finishEmailJob(jobId, result);
+  return result;
+}
+
+/** Send one email without adding a new job row. Used by job retry. */
+export async function deliverEmailRaw(input: { to: string; subject: string; text: string }): Promise<{ ok: boolean; reason?: string }> {
   if (isDemoAddress(input.to)) return { ok: false, reason: `${input.to} is a demo address, so nothing was sent` };
   if (brevoReady()) return sendWithBrevo(input);
   if (gmailReady()) return sendWithGmail(input);

@@ -3,6 +3,7 @@ import { getSessionUser, canPublishAds } from '@/lib/auth';
 import { createProperty, listProperties } from '@/lib/db';
 import { saveImageBuffer } from '@/lib/uploads';
 import { logActivity } from '@/lib/activity';
+import { maintenanceForRequest, flagEnabled } from '@/lib/ops/settings';
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -39,6 +40,8 @@ async function saveImages(files: File[]) {
 
 export async function POST(request: Request) {
   const user = await getSessionUser();
+  const maintenance = maintenanceForRequest(request, user?.role);
+  if (maintenance) return NextResponse.json({ error: maintenance }, { status: 503 });
   if (!user) return NextResponse.json({ error: 'Log in to publish a listing.' }, { status: 401 });
   if (!canPublishAds(user)) {
     const waiting = user.role === 'rs';
@@ -50,6 +53,10 @@ export async function POST(request: Request) {
       },
       { status: 403 },
     );
+  }
+
+  if (!flagEnabled('listing_uploads')) {
+    return NextResponse.json({ error: 'New listing uploads are paused by the administrator. Please try again later.' }, { status: 403 });
   }
 
   const form = await request.formData();

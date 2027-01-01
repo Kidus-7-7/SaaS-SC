@@ -4,10 +4,13 @@ import { getAd, createPendingAdPayment, markPaymentFailed } from '@/lib/db';
 import { AD_SHOWN_DAYS, adSlotLabel, adTypeLabel } from '@/lib/utils/ads';
 import { chapaConfigured, initializePayment } from '@/lib/chapa';
 import { logActivity, logServer } from '@/lib/activity';
+import { maintenanceForRequest } from '@/lib/ops/settings';
 
 /** Pay again for an ad booking that is still waiting for its payment. */
 export async function POST(request: Request) {
   const user = await getSessionUser();
+  const maintenance = maintenanceForRequest(request, user?.role);
+  if (maintenance) return NextResponse.json({ error: maintenance }, { status: 503 });
   if (!user) return NextResponse.json({ error: 'Log in to pay for an ad.' }, { status: 401 });
   if (user.role !== 'rs' || !canPublishAds(user)) {
     return NextResponse.json(

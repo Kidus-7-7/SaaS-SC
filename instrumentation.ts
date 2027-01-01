@@ -31,6 +31,39 @@ export async function register() {
     // A log write must not stop the server from starting.
   }
 
+  // Operations Center background work (live server): daily automatic backup,
+  // ad expiry check and log retention. Each task is logged and never stops the server.
+  if (process.env.NODE_ENV === 'production' && process.env.IN_PROCESS_OPS !== 'off') {
+    const opsFirstDelay = Number(process.env.OPS_FIRST_DELAY_MS || 5 * 60 * 1000);
+    const opsInterval = Number(process.env.OPS_INTERVAL_MS || 60 * 60 * 1000);
+    let opsBusy = false;
+    const opsTick = async () => {
+      if (opsBusy) return;
+      opsBusy = true;
+      try {
+        const { maybeRunAutomaticBackup } = await import('@/lib/ops/backup');
+        maybeRunAutomaticBackup();
+        const { runAdScheduleJob } = await import('@/lib/ops/jobs');
+        runAdScheduleJob();
+        const { applyLogRetention } = await import('@/lib/ops/logs');
+        const retention = applyLogRetention();
+        if (retention.deleted > 0) {
+          const { logServer } = await import('@/lib/activity');
+          logServer({ action: 'log_retention', summary: `Log retention removed ${retention.deleted} old log entries`, detail: retention.archiveFile ? `Archive file: ${retention.archiveFile}` : null });
+        }
+        const { pruneJobs, pruneSessions } = await import('@/lib/db');
+        pruneJobs(7);
+        pruneSessions();
+      } catch (error) {
+        console.error('[ops] background check failed:', error instanceof Error ? error.message : error);
+      } finally {
+        opsBusy = false;
+      }
+    };
+    setTimeout(opsTick, opsFirstDelay);
+    setInterval(opsTick, opsInterval);
+  }
+
   if (process.env.IN_PROCESS_ALERTS === 'off') return;
   if (process.env.NODE_ENV !== 'production' && process.env.IN_PROCESS_ALERTS !== 'on') return;
 

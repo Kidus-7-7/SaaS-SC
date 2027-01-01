@@ -7,6 +7,7 @@ import { smsConfigured } from '@/lib/sms';
 import { saveUpload } from '@/lib/uploads';
 import { normalizeWebsite } from '@/lib/utils/website';
 import { logActivityFor, logServer } from '@/lib/activity';
+import { maintenanceForRequest, flagEnabled } from '@/lib/ops/settings';
 
 const CERT_EXTS = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
 const MAX_CERT_BYTES = 6 * 1024 * 1024;
@@ -23,6 +24,8 @@ function count(value: unknown, label: string) {
 
 export async function POST(request: Request) {
   try {
+    const maintenance = maintenanceForRequest(request);
+    if (maintenance) return NextResponse.json({ error: maintenance }, { status: 503 });
     const type = request.headers.get('content-type') || '';
     const isForm = type.includes('multipart/form-data');
     const form = isForm ? await request.formData() : null;
@@ -67,6 +70,9 @@ export async function POST(request: Request) {
 
     // A Real Estate (RS) account must give its papers and its company figures.
     const wantsRs = field('role') === 'rs';
+    if (wantsRs && !flagEnabled('rs_signup')) {
+      return NextResponse.json({ error: 'New Real Estate (RS) account registration is paused by the administrator. Please try again later.' }, { status: 403 });
+    }
     let rs: {
       agency: string; bio: string; license_number: string; certificate_no: string;
       certificate_issuer: string; certificate_url?: string; website: string | null;

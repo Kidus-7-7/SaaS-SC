@@ -3,11 +3,14 @@ import { getSessionUser } from '@/lib/auth';
 import { createInquiry, getProperty } from '@/lib/db';
 import { notifyUser } from '@/lib/notify';
 import { logActivity } from '@/lib/activity';
+import { maintenanceForRequest } from '@/lib/ops/settings';
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
     const user = await getSessionUser();
+    const maintenance = maintenanceForRequest(request, user?.role);
+    if (maintenance) return NextResponse.json({ error: maintenance }, { status: 503 });
     const propertyId = String(body.property_id || '');
     const property = getProperty(propertyId);
     if (!property) return NextResponse.json({ error: 'Property not found.' }, { status: 404 });

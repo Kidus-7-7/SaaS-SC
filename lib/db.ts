@@ -6,6 +6,7 @@ import { coordsFor, distanceKm, radiusBox } from '@/lib/utils/geo';
 import { SAMPLE_PHOTOS, EXTRA_PROPERTIES, EXTRA_PROPERTIES_V3, type SampleProperty } from '@/lib/sample-data';
 import { AD_SHOWN_DAYS } from '@/lib/utils/ads';
 import { estimateAdStart, type AdQueueEstimate } from '@/lib/utils/ad-queue';
+import { clearOpsCache } from '@/lib/ops/cache';
 
 export const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), '.data');
 const DB_FILE = path.join(DATA_DIR, 'addis-balebet.db');
@@ -38,14 +39,96 @@ function open(): DatabaseSync {
   return db;
 }
 
-const globalForDb = globalThis as unknown as { __abdDb?: DatabaseSync };
+const globalForDb = globalThis as unknown as { __abdDb?: DatabaseSync; __abdProxy?: DatabaseSync };
+
+type SlowSample = { sql: string; ms: number; at: string };
+const globalForMetrics = globalThis as unknown as {
+  __abdQueryStats?: { total: number; slow: number; maxMs: number; samples: SlowSample[] };
+};
+
+function queryStats() {
+  if (!globalForMetrics.__abdQueryStats) {
+    globalForMetrics.__abdQueryStats = { total: 0, slow: 0, maxMs: 0, samples: [] };
+  }
+  return globalForMetrics.__abdQueryStats;
+}
+
+/** Time one query. Only the SQL shape is kept, never the bound values. */
+function recordQuery(sql: string, ms: number) {
+  const stats = queryStats();
+  stats.total += 1;
+  if (ms > stats.maxMs) stats.maxMs = ms;
+  if (ms >= 25) {
+    stats.slow += 1;
+    stats.samples.unshift({
+      sql: String(sql).replace(/\s+/g, ' ').trim().slice(0, 160),
+      ms: Math.round(ms * 10) / 10,
+      at: new Date().toISOString(),
+    });
+    if (stats.samples.length > 20) stats.samples.length = 20;
+  }
+}
+
+/** Read-only summary of query timings for the database diagnostics panel. */
+export function getQueryStats() {
+  const s = queryStats();
+  return { total: s.total, slow: s.slow, maxMs: Math.round(s.maxMs * 10) / 10, samples: s.samples };
+}
+
+function wrapStatement<T extends object>(stmt: T, sql: string): T {
+  return new Proxy(stmt, {
+    get(target, prop) {
+      const value = Reflect.get(target, prop, target);
+      if (typeof value === 'function') {
+        if (prop === 'all' || prop === 'get' || prop === 'run' || prop === 'iterate' || prop === 'values') {
+          return (...args: unknown[]) => {
+            const start = performance.now();
+            try {
+              return (value as (...a: unknown[]) => unknown).apply(target, args);
+            } finally {
+              recordQuery(sql, performance.now() - start);
+            }
+          };
+        }
+        return value.bind(target);
+      }
+      return value;
+    },
+  });
+}
+
+function wrapDb(db: DatabaseSync): DatabaseSync {
+  return new Proxy(db, {
+    get(target, prop) {
+      const value = Reflect.get(target, prop, target);
+      if (prop === 'prepare' && typeof value === 'function') {
+        return (sql: string) => wrapStatement((value as (s: string) => object).call(target, sql), sql);
+      }
+      if (prop === 'exec' && typeof value === 'function') {
+        return (sql: string) => {
+          const start = performance.now();
+          try {
+            return (value as (s: string) => unknown).call(target, sql);
+          } finally {
+            recordQuery(sql, performance.now() - start);
+          }
+        };
+      }
+      if (typeof value === 'function') return value.bind(target);
+      return value;
+    },
+  }) as DatabaseSync;
+}
 
 export function getDb(): DatabaseSync {
   if (!globalForDb.__abdDb) {
     globalForDb.__abdDb = open();
     migrate(globalForDb.__abdDb);
   }
-  return globalForDb.__abdDb;
+  if (!globalForDb.__abdProxy) {
+    globalForDb.__abdProxy = wrapDb(globalForDb.__abdDb);
+  }
+  return globalForDb.__abdProxy;
 }
 
 function migrate(db: DatabaseSync) {
@@ -264,6 +347,58 @@ function migrate(db: DatabaseSync) {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_activity_logs_kind_created ON activity_logs (kind, created_at);
+    CREATE INDEX IF NOT EXISTS idx_activity_logs_level_created ON activity_logs (level, created_at);
+    CREATE INDEX IF NOT EXISTS idx_activity_logs_created ON activity_logs (created_at);
+
+    -- Small key/value store for maintenance mode, feature flags and log retention.
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    -- Signed-in sessions, so admins can see active sessions and force a logout.
+    CREATE TABLE IF NOT EXISTS sessions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      last_seen TEXT NOT NULL DEFAULT (datetime('now')),
+      expires_at TEXT NOT NULL,
+      revoked INTEGER NOT NULL DEFAULT 0,
+      ip TEXT,
+      user_agent TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id);
+    CREATE INDEX IF NOT EXISTS idx_sessions_last_seen ON sessions (last_seen);
+
+    -- Background jobs: outgoing emails, ad scheduling and other server work.
+    CREATE TABLE IF NOT EXISTS jobs (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL DEFAULT 'email',
+      title TEXT NOT NULL,
+      payload TEXT,
+      status TEXT NOT NULL DEFAULT 'pending',
+      attempts INTEGER NOT NULL DEFAULT 0,
+      error TEXT,
+      result TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      started_at TEXT,
+      finished_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_jobs_status_created ON jobs (status, created_at);
+
+    -- Database backups kept on the data disk.
+    CREATE TABLE IF NOT EXISTS backups (
+      id TEXT PRIMARY KEY,
+      filename TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'completed',
+      kind TEXT NOT NULL DEFAULT 'manual',
+      note TEXT,
+      error TEXT,
+      created_by TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   // Added for Chapa payments: plan bought and the provider reference after verification.
@@ -309,6 +444,8 @@ function migrate(db: DatabaseSync) {
   // The admin's reason when an RS account or a listing is rejected, so the owner can read it.
   if (!userCols.includes('rs_reject_reason')) db.exec('ALTER TABLE users ADD COLUMN rs_reject_reason TEXT');
   if (!propertyCols.includes('reject_reason')) db.exec('ALTER TABLE properties ADD COLUMN reject_reason TEXT');
+  // Super admins can open the Maintenance & Operations Center. Content admins cannot.
+  if (!userCols.includes('is_super_admin')) db.exec('ALTER TABLE users ADD COLUMN is_super_admin INTEGER NOT NULL DEFAULT 0');
 
   const existing = db.prepare('SELECT COUNT(*) AS n FROM users').get() as Row;
   if (Number(existing.n) === 0) seed(db);
@@ -318,6 +455,16 @@ function migrate(db: DatabaseSync) {
   ensureSampleDataV3(db);
   removeTestAccount(db);
   removeOldTestAccounts(db);
+  ensureSuperAdmin(db);
+}
+
+/** One admin account must hold the Super Admin role. Runs only when none is set yet. */
+function ensureSuperAdmin(db: DatabaseSync) {
+  const hasSuper = db.prepare('SELECT id FROM users WHERE role = \'admin\' AND is_super_admin = 1 LIMIT 1').get() as Row | undefined;
+  if (hasSuper) return;
+  const preferred = db.prepare("SELECT id FROM users WHERE role = 'admin' AND email = 'admin@addisbalebet.com'").get() as Row | undefined;
+  const firstAdmin = preferred || (db.prepare("SELECT id FROM users WHERE role = 'admin' ORDER BY created_at ASC, rowid ASC LIMIT 1").get() as Row | undefined);
+  if (firstAdmin) db.prepare('UPDATE users SET is_super_admin = 1 WHERE id = ?').run(firstAdmin.id);
 }
 
 /**
@@ -1056,6 +1203,7 @@ export function createAd(input: {
     input.link_url ?? null, input.slot, input.ad_type ?? 'banner', input.price ?? 0,
     input.status ?? 'pending', input.userId ?? null,
   );
+  clearOpsCache('query');
   return id;
 }
 
@@ -1110,10 +1258,12 @@ export function setAdStatus(id: string, status: string) {
     if (ad && ad.status !== 'active') {
       db.prepare("UPDATE ads SET status = 'active', shown_days = ?, days_shown = 0, last_shown_on = NULL WHERE id = ?")
         .run(AD_SHOWN_DAYS, id);
+      clearOpsCache('query');
       return;
     }
   }
   db.prepare('UPDATE ads SET status = ? WHERE id = ?').run(status, id);
+  clearOpsCache('query');
 }
 
 export function listPlans() {
@@ -1279,7 +1429,7 @@ export function adminOverview() {
 /** Add one entry to the activity log: the System log (CRUD activity) or the Server log. */
 export function addLog(input: {
   kind: 'system' | 'server';
-  level?: 'info' | 'warn' | 'error';
+  level?: 'info' | 'warn' | 'error' | 'critical';
   actorId?: string | null;
   actorName?: string | null;
   actorRole?: string | null;
@@ -1794,4 +1944,275 @@ export function listNotifications(userId: string, limit = 20) {
   return getDb()
     .prepare('SELECT id, kind, subject, body, created_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT ?')
     .all(userId, limit) as Row[];
+}
+
+/* ------------------------------------------------------------------ */
+/* Operations center: settings, sessions, jobs, backups, log search    */
+/* ------------------------------------------------------------------ */
+
+export function getAppSetting(key: string): string | null {
+  const row = getDb().prepare('SELECT value FROM app_settings WHERE key = ?').get(key) as Row | undefined;
+  return row && row.value !== null && row.value !== undefined ? String(row.value) : null;
+}
+
+export function setAppSetting(key: string, value: string) {
+  getDb()
+    .prepare("INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')")
+    .run(key, value);
+}
+
+/** Start a signed-in session and return its id, which is kept inside the login cookie. */
+export function createSession(userId: string, days = 7, meta?: { ip?: string | null; userAgent?: string | null }) {
+  const id = randomUUID();
+  getDb()
+    .prepare("INSERT INTO sessions (id, user_id, expires_at, ip, user_agent) VALUES (?, ?, datetime('now', ?), ?, ?)")
+    .run(id, userId, `+${Math.max(1, Math.trunc(days))} days`, meta?.ip ? String(meta.ip).slice(0, 80) : null, meta?.userAgent ? String(meta.userAgent).slice(0, 200) : null);
+  return id;
+}
+
+export function sessionIsActive(id: string): boolean {
+  if (!id) return false;
+  const row = getDb()
+    .prepare("SELECT id FROM sessions WHERE id = ? AND revoked = 0 AND expires_at > datetime('now')")
+    .get(id) as Row | undefined;
+  return Boolean(row);
+}
+
+/** Keep the last-seen time fresh, at most once every 30 seconds for each session. */
+export function touchSession(id: string) {
+  getDb()
+    .prepare("UPDATE sessions SET last_seen = datetime('now') WHERE id = ? AND last_seen < datetime('now', '-30 seconds')")
+    .run(id);
+}
+
+export function revokeSession(id: string) {
+  if (!id) return;
+  getDb().prepare('UPDATE sessions SET revoked = 1 WHERE id = ?').run(id);
+}
+
+/** Force every login on the platform to end. */
+export function revokeAllSessions() {
+  return Number((getDb().prepare('UPDATE sessions SET revoked = 1 WHERE revoked = 0').run() as { changes?: number }).changes || 0);
+}
+
+/** Sessions that were used in the last few minutes and are still valid. */
+export function countActiveSessions(minutes = 15) {
+  const row = getDb()
+    .prepare("SELECT COUNT(*) AS n FROM sessions WHERE revoked = 0 AND expires_at > datetime('now') AND last_seen >= datetime('now', ?)")
+    .get(`-${Math.max(1, Math.trunc(minutes))} minutes`) as Row;
+  return Number(row?.n || 0);
+}
+
+/** Remove old ended or expired session rows. */
+export function pruneSessions() {
+  getDb().prepare("DELETE FROM sessions WHERE expires_at <= datetime('now', '-7 days')").run();
+}
+
+export function createJob(input: {
+  kind: string;
+  title: string;
+  payload?: string | null;
+  status?: 'pending' | 'completed' | 'failed' | 'cancelled';
+  attempts?: number;
+  error?: string | null;
+  result?: string | null;
+}) {
+  const id = randomUUID();
+  const status = input.status || 'pending';
+  const done = status !== 'pending';
+  getDb()
+    .prepare(`INSERT INTO jobs (id, kind, title, payload, status, attempts, error, result, started_at, finished_at)
+      VALUES (?,?,?,?,?,?,?,?, ${done ? "datetime('now')" : 'NULL'}, ${done ? "datetime('now')" : 'NULL'})`)
+    .run(
+      id, input.kind, String(input.title).slice(0, 200), input.payload ?? null, status,
+      Math.max(0, Math.trunc(input.attempts || 0)), input.error ? String(input.error).slice(0, 500) : null,
+      input.result ? String(input.result).slice(0, 500) : null,
+    );
+  return id;
+}
+
+export function getJob(id: string) {
+  return (getDb().prepare('SELECT * FROM jobs WHERE id = ?').get(id) as Row | undefined) || null;
+}
+
+export function listJobs(limit = 100) {
+  const safe = Math.min(Math.max(Math.trunc(limit), 1), 200);
+  return getDb().prepare('SELECT * FROM jobs ORDER BY created_at DESC, rowid DESC LIMIT ?').all(safe) as Row[];
+}
+
+export function jobStatusCounts() {
+  const rows = getDb().prepare('SELECT status, COUNT(*) AS n FROM jobs GROUP BY status').all() as Row[];
+  const counts: Record<string, number> = { pending: 0, completed: 0, failed: 0, cancelled: 0 };
+  for (const r of rows) counts[String(r.status)] = Number(r.n);
+  return counts;
+}
+
+export function markJobCompleted(id: string, result?: string | null) {
+  getDb()
+    .prepare("UPDATE jobs SET status = 'completed', error = NULL, result = ?, attempts = attempts + 1, started_at = COALESCE(started_at, datetime('now')), finished_at = datetime('now') WHERE id = ?")
+    .run(result ? String(result).slice(0, 500) : null, id);
+}
+
+export function markJobFailed(id: string, error: string) {
+  getDb()
+    .prepare("UPDATE jobs SET status = 'failed', error = ?, attempts = attempts + 1, started_at = COALESCE(started_at, datetime('now')), finished_at = datetime('now') WHERE id = ?")
+    .run(String(error).slice(0, 500), id);
+}
+
+export function markJobPending(id: string) {
+  return Number((getDb()
+    .prepare("UPDATE jobs SET status = 'pending', error = NULL, result = NULL, started_at = datetime('now'), finished_at = NULL WHERE id = ?")
+    .run(id) as { changes?: number }).changes || 0);
+}
+
+export function cancelJobRow(id: string) {
+  return Number((getDb()
+    .prepare("UPDATE jobs SET status = 'cancelled', finished_at = datetime('now') WHERE id = ? AND status IN ('pending', 'failed', 'running')")
+    .run(id) as { changes?: number }).changes || 0);
+}
+
+export function pruneJobs(keepDays = 7) {
+  getDb()
+    .prepare("DELETE FROM jobs WHERE status IN ('completed', 'cancelled') AND created_at < datetime('now', ?)")
+    .run(`-${Math.max(1, Math.trunc(keepDays))} days`);
+}
+
+/** Move active ads that used all their paid shown days to ended. Returns the number of ads changed. */
+export function expireFinishedAds() {
+  // An ad that used its last shown day today keeps showing until the UTC day ends.
+  return Number((getDb()
+    .prepare("UPDATE ads SET status = 'expired' WHERE status = 'active' AND shown_days > 0 AND days_shown >= shown_days AND (last_shown_on IS NULL OR last_shown_on < date('now'))")
+    .run() as { changes?: number }).changes || 0);
+}
+
+export function insertBackup(input: {
+  id?: string; filename: string; size_bytes?: number; status: string; kind: string;
+  note?: string | null; error?: string | null; created_by?: string | null;
+}) {
+  const id = input.id || randomUUID();
+  getDb()
+    .prepare('INSERT INTO backups (id, filename, size_bytes, status, kind, note, error, created_by) VALUES (?,?,?,?,?,?,?,?)')
+    .run(id, input.filename, Math.max(0, Math.trunc(input.size_bytes || 0)), input.status, input.kind, input.note ? String(input.note).slice(0, 300) : null, input.error ? String(input.error).slice(0, 500) : null, input.created_by ?? null);
+  return id;
+}
+
+export function listBackups(limit = 25) {
+  const safe = Math.min(Math.max(Math.trunc(limit), 1), 100);
+  return getDb().prepare('SELECT * FROM backups ORDER BY created_at DESC, rowid DESC LIMIT ?').all(safe) as Row[];
+}
+
+export function getBackup(id: string) {
+  return (getDb().prepare('SELECT * FROM backups WHERE id = ?').get(id) as Row | undefined) || null;
+}
+
+/** Delete older automatic backups from the history. Returns their filenames so the files can go too. */
+export function pruneAutomaticBackups(keep = 10) {
+  const rows = getDb()
+    .prepare("SELECT id, filename FROM backups WHERE kind = 'automatic' ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET ?")
+    .all(Math.max(1, Math.trunc(keep))) as Row[];
+  for (const row of rows) getDb().prepare('DELETE FROM backups WHERE id = ?').run(row.id);
+  return rows.map((row) => String(row.filename));
+}
+
+export type LogQuery = {
+  kind?: 'system' | 'server' | 'all';
+  level?: string;
+  from?: string;
+  to?: string;
+  actor?: string;
+  module?: string;
+  q?: string;
+  limit?: number;
+};
+
+export function logWhere(filters: LogQuery): { where: string; params: string[] } {
+  const clauses: string[] = [];
+  const params: string[] = [];
+  const kind = filters.kind === 'server' ? 'server' : filters.kind === 'system' ? 'system' : 'all';
+  if (kind !== 'all') { clauses.push('kind = ?'); params.push(kind); }
+  const level = String(filters.level || '').toLowerCase();
+  if (['info', 'warn', 'error', 'critical'].includes(level)) { clauses.push('level = ?'); params.push(level); }
+  if (filters.from && /^\d{4}-\d{2}-\d{2}$/.test(filters.from)) { clauses.push('date(created_at) >= ?'); params.push(filters.from); }
+  if (filters.to && /^\d{4}-\d{2}-\d{2}$/.test(filters.to)) { clauses.push('date(created_at) <= ?'); params.push(filters.to); }
+  const actor = String(filters.actor || '').trim().slice(0, 120);
+  if (actor) {
+    clauses.push('(actor_name LIKE ? OR actor_role LIKE ? OR actor_id LIKE ?)');
+    const like = `%${actor}%`;
+    params.push(like, like, like);
+  }
+  const actionFilter = String(filters.module || '').trim().slice(0, 120);
+  if (actionFilter) {
+    clauses.push('(action LIKE ? OR entity LIKE ?)');
+    params.push(`%${actionFilter}%`, `%${actionFilter}%`);
+  }
+  const q = String(filters.q || '').trim().slice(0, 120);
+  if (q) {
+    clauses.push('(summary LIKE ? OR detail LIKE ? OR entity_id LIKE ?)');
+    const like = `%${q}%`;
+    params.push(like, like, like);
+  }
+  return { where: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '', params };
+}
+
+/** Log entries that match the admin filter, newest first. */
+export function queryLogs(filters: LogQuery) {
+  const safeLimit = Math.min(Math.max(Math.trunc(filters.limit || 100), 1), 500);
+  const { where, params } = logWhere(filters);
+  return getDb()
+    .prepare(`SELECT * FROM activity_logs ${where} ORDER BY created_at DESC, rowid DESC LIMIT ?`)
+    .all(...params, safeLimit) as Row[];
+}
+
+/** Log entries for a file export, newest first, capped for safety. */
+export function exportLogs(filters: LogQuery, max = 20000) {
+  const { where, params } = logWhere(filters);
+  return getDb()
+    .prepare(`SELECT * FROM activity_logs ${where} ORDER BY created_at DESC, rowid DESC LIMIT ?`)
+    .all(...params, Math.min(Math.max(Math.trunc(max), 1), 50000)) as Row[];
+}
+
+export function listLogsBefore(cutoff: string, limit = 50000) {
+  const safe = Math.min(Math.max(Math.trunc(limit), 1), 50000);
+  return getDb()
+    .prepare('SELECT * FROM activity_logs WHERE created_at < ? ORDER BY created_at ASC, rowid ASC LIMIT ?')
+    .all(cutoff, safe) as Row[];
+}
+
+export function deleteLogsBefore(cutoff: string, limit = 5000) {
+  const rows = getDb()
+    .prepare('SELECT id FROM activity_logs WHERE created_at < ? ORDER BY created_at ASC LIMIT ?')
+    .all(cutoff, limit) as Row[];
+  for (const row of rows) getDb().prepare('DELETE FROM activity_logs WHERE id = ?').run(row.id);
+  return rows.length;
+}
+
+/** Table row counts for the read-only diagnostics panel. */
+export function tableRowCounts() {
+  const db = getDb();
+  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as Row[];
+  return tables.map((t) => {
+    const name = String(t.name);
+    const count = db.prepare(`SELECT COUNT(*) AS n FROM "${name.replace(/"/g, '""')}"`).get() as Row;
+    return { table: name, rows: Number(count.n) };
+  });
+}
+
+/** Read-only database size and page numbers for the diagnostics panel. */
+export function databaseStats() {
+  const db = getDb();
+  const fileSize = (file: string) => { try { return fs.statSync(file).size; } catch { return 0; } };
+  const pageCount = Number((db.prepare('PRAGMA page_count').get() as Row)?.page_count || 0);
+  const pageSize = Number((db.prepare('PRAGMA page_size').get() as Row)?.page_size || 0);
+  const freelist = Number((db.prepare('PRAGMA freelist_count').get() as Row)?.freelist_count || 0);
+  const journal = (db.prepare('PRAGMA journal_mode').get() as Row)?.journal_mode || 'unknown';
+  return {
+    dbBytes: fileSize(DB_FILE),
+    walBytes: fileSize(DB_FILE + '-wal'),
+    pageCount,
+    pageSize,
+    freelistPages: freelist,
+    journalMode: String(journal),
+    connections: 1,
+    driver: 'SQLite (node:sqlite)',
+  };
 }

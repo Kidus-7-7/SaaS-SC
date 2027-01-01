@@ -3,9 +3,12 @@ import { getSessionUser } from '@/lib/auth';
 import { addMessage, canAccessInquiry, getInquiry } from '@/lib/db';
 import { notifyUser } from '@/lib/notify';
 import { logActivity } from '@/lib/activity';
+import { maintenanceForRequest } from '@/lib/ops/settings';
 
 export async function POST(request: Request) {
   const user = await getSessionUser();
+  const maintenance = maintenanceForRequest(request, user?.role);
+  if (maintenance) return NextResponse.json({ error: maintenance }, { status: 503 });
   if (!user) return NextResponse.json({ error: 'Log in to reply.' }, { status: 401 });
 
   const body = await request.json();
