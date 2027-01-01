@@ -1635,6 +1635,21 @@ export function createUser(input: {
   return findUserById(id);
 }
 
+/** Create an admin account that is not a Super Admin. */
+export function createStandardAdminAccount(input: { email: string; full_name: string; password: string }) {
+  const user = createUser({ email: input.email, full_name: input.full_name, password: input.password, role: 'admin' });
+  if (!user) return null;
+  getDb().prepare('UPDATE users SET is_super_admin = 0 WHERE id = ?').run(user.id);
+  return findUserById(user.id);
+}
+
+/** Admin accounts for the Operations Center. Password data is never returned. */
+export function listAdminAccounts() {
+  return getDb()
+    .prepare("SELECT id, full_name, email, is_super_admin, created_at FROM users WHERE role = 'admin' ORDER BY is_super_admin DESC, created_at ASC, rowid ASC")
+    .all() as Row[];
+}
+
 /** An admin approves or rejects a Real Estate (RS) account. A rejection keeps the admin's reason. */
 export function setRsStatus(userId: string, status: 'pending' | 'approved' | 'rejected', rejectReason?: string | null) {
   getDb()

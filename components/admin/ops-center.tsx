@@ -38,8 +38,10 @@ type Overview = {
   };
   flags: Record<string, boolean>;
   retention: { days: number; archiveBeforeDelete: boolean };
+  admins: AdminAccount[];
 };
 type LogRow = { id: string; kind: string; level: string; action: string; actor_name: string | null; actor_role: string | null; entity: string | null; summary: string; detail: string | null; created_at: string };
+type AdminAccount = { id: string; full_name: string; email: string; is_super_admin: number | null; created_at: string };
 type LogFilters = { kind: string; level: string; from: string; to: string; actor: string; module: string; q: string };
 
 type ConfirmState = {
@@ -110,6 +112,9 @@ export function OpsCenter({ t }: { t: OpsText }) {
   const [phrase, setPhrase] = useState('');
   const [jobFilter, setJobFilter] = useState<'all' | 'failed'>('all');
   const [backupNote, setBackupNote] = useState('');
+  const [adminName, setAdminName] = useState('');
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
   const [maintMessage, setMaintMessage] = useState('');
   const [maintUntil, setMaintUntil] = useState('');
   const [maintWhitelist, setMaintWhitelist] = useState('');
@@ -191,7 +196,7 @@ export function OpsCenter({ t }: { t: OpsText }) {
     void loadLogs({ kind: 'all', level: '', from: '', to: '', actor: '', module: '', q: '' });
   }, [loadLogs]);
 
-  const runAction = async (action: string, payload: Record<string, unknown>, opts?: { reason?: string; confirm?: boolean; confirmText?: string; note?: string }): Promise<boolean> => {
+  const runAction = async (action: string, payload: Record<string, unknown>, opts?: { reason?: string; confirm?: boolean; confirmText?: string; note?: string; successText?: string }): Promise<boolean> => {
     setBusy(true); setNotice(null);
     try {
       const res = await fetch('/api/admin/ops', {
@@ -210,7 +215,7 @@ export function OpsCenter({ t }: { t: OpsText }) {
         window.setTimeout(() => { window.location.href = '/login'; }, 900);
         return true;
       }
-      setNotice({ ok: true, text: t.actionDone });
+      setNotice({ ok: true, text: opts?.successText || t.actionDone });
       setConfirmState(null);
       await loadOverview();
       return true;
@@ -828,6 +833,92 @@ export function OpsCenter({ t }: { t: OpsText }) {
                 >
                   {t.forceLogoutAll}
                 </button>
+              </div>
+            </div>
+
+            {/* 7. Admin accounts */}
+            <div className="space-y-3 rounded-md border p-4">
+              <h3 className="text-lg font-bold">{t.sectionAdmins}</h3>
+              <p className="text-sm text-gray-600">{t.adminsExplain}</p>
+              <div className="grid gap-2 md:grid-cols-3">
+                <label className="block text-sm">
+                  <span className="font-medium">{t.newAdminName}</span>
+                  <input
+                    value={adminName}
+                    onChange={(e) => setAdminName(e.target.value)}
+                    maxLength={120}
+                    placeholder={t.newAdminNamePlaceholder}
+                    className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+                  />
+                </label>
+                <label className="block text-sm">
+                  <span className="font-medium">{t.newAdminEmail}</span>
+                  <input
+                    type="email"
+                    value={adminEmail}
+                    onChange={(e) => setAdminEmail(e.target.value)}
+                    maxLength={254}
+                    placeholder={t.newAdminEmailPlaceholder}
+                    autoComplete="off"
+                    className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+                  />
+                </label>
+                <label className="block text-sm">
+                  <span className="font-medium">{t.newAdminPassword}</span>
+                  <input
+                    type="password"
+                    value={adminPassword}
+                    onChange={(e) => setAdminPassword(e.target.value)}
+                    maxLength={200}
+                    autoComplete="new-password"
+                    className="mt-1 w-full rounded-md border px-3 py-2 text-sm"
+                  />
+                  <span className="mt-0.5 block text-xs text-gray-500">{t.newAdminPasswordHint}</span>
+                </label>
+              </div>
+              <button
+                type="button"
+                disabled={busy || adminName.trim().length < 2 || !adminEmail.trim() || adminPassword.length < 8}
+                onClick={async () => {
+                  const email = adminEmail.trim().toLowerCase();
+                  const ok = await runAction('create_admin', { fullName: adminName, email, password: adminPassword }, { successText: `${t.standardAdminDone} ${email}` });
+                  if (ok) { setAdminName(''); setAdminEmail(''); setAdminPassword(''); }
+                }}
+                className="rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+              >
+                {t.createStandardAdmin}
+              </button>
+              <div className="border-t pt-3">
+                <h4 className="font-semibold">{t.adminListTitle}</h4>
+                <div className="mt-2 overflow-x-auto rounded-md border">
+                  <table className="w-full text-sm">
+                    <thead className="bg-gray-50 text-left">
+                      <tr>
+                        <th className="p-2">{t.adminNameCol}</th>
+                        <th className="p-2">{t.adminEmailCol}</th>
+                        <th className="p-2">{t.adminRoleCol}</th>
+                        <th className="p-2">{t.adminCreatedCol}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(data.admins || []).map((a) => {
+                        const isSuper = Number(a.is_super_admin || 0) === 1;
+                        return (
+                          <tr key={a.id} className="border-t">
+                            <td className="p-2">{a.full_name}</td>
+                            <td className="p-2 break-all">{a.email}</td>
+                            <td className="p-2">
+                              <span className={`inline-flex rounded-full border px-2 py-0.5 text-xs font-medium ${isSuper ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-gray-200 bg-gray-50 text-gray-700'}`}>
+                                {isSuper ? t.adminRoleSuper : t.adminRoleStandard}
+                              </span>
+                            </td>
+                            <td className="p-2 whitespace-nowrap">{fmtTime(a.created_at)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           </>

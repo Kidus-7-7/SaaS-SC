@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSessionUser, isSuperAdmin } from '@/lib/auth';
 import {
   tableRowCounts, databaseStats, countActiveSessions, jobStatusCounts, listJobs, listBackups,
-  getQueryStats, revokeAllSessions,
+  getQueryStats, revokeAllSessions, findUserByEmail, createStandardAdminAccount, listAdminAccounts,
 } from '@/lib/db';
 import { logActivity, logServer } from '@/lib/activity';
 import { runHealthCheck } from '@/lib/ops/health';
@@ -60,6 +60,7 @@ export async function GET(request: Request) {
     flags: getFeatureFlags(),
     retention: getLogRetention(),
     cacheNamespaces: CACHE_NAMESPACES,
+    admins: listAdminAccounts(),
   });
 }
 
@@ -192,6 +193,20 @@ export async function POST(request: Request) {
         bumpSessionEpoch();
         audit(user, 'force_logout', 'Forced logout of all users', `Result: ${revoked} session(s) ended; all login cookies are now invalid. Reason: ${reason}`, 'critical');
         return NextResponse.json({ ok: true, revoked, loggedOut: true });
+      }
+
+      case 'create_admin': {
+        const fullName = text(body.fullName, 120);
+        const email = text(body.email, 254).toLowerCase();
+        const password = String(body.password ?? '').slice(0, 200);
+        if (fullName.length < 2) return NextResponse.json({ error: 'Write the full name of the new admin (at least 2 characters).' }, { status: 400 });
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return NextResponse.json({ error: 'Enter a valid email address.' }, { status: 400 });
+        if (password.length < 8) return NextResponse.json({ error: 'The password must have at least 8 characters.' }, { status: 400 });
+        if (findUserByEmail(email)) return NextResponse.json({ error: 'An account with this email already exists.' }, { status: 400 });
+        const created = createStandardAdminAccount({ email, full_name: fullName, password });
+        if (!created) return NextResponse.json({ error: 'Could not create the admin account.' }, { status: 500 });
+        audit(user, 'create_admin', `Created standard admin account "${fullName}"`, `Result: standard admin (not Super Admin); email: ${email}${reason ? `. Reason: ${reason}` : ''}`, 'warn');
+        return NextResponse.json({ ok: true, admin: { id: created.id, full_name: created.full_name, email: created.email, role: 'admin', is_super_admin: 0 } });
       }
 
       default:
