@@ -1625,6 +1625,7 @@ export function createUser(input: {
   email: string; full_name: string; password: string; phone?: string; role?: string;
   email_verified?: boolean; phone_verified?: boolean;
   agency?: string; license_number?: string; bio?: string; avatar_url?: string;
+  logo_url?: string; cover_url?: string;
   certificate_no?: string; certificate_issuer?: string; certificate_url?: string; website?: string | null;
   total_sites?: number; active_sites?: number; completed_sales?: number; developing_sites?: number;
 }) {
@@ -1634,15 +1635,15 @@ export function createUser(input: {
   db.prepare(`INSERT INTO users
     (id, email, full_name, phone, password_hash, role, email_verified, phone_verified, avatar_url,
      agency, license_number, bio, website, certificate_no, certificate_issuer, certificate_url,
-     total_sites, active_sites, completed_sales, developing_sites, rs_status)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+     total_sites, active_sites, completed_sales, developing_sites, rs_status, logo_url, cover_url)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(
       id, input.email.toLowerCase(), input.full_name, input.phone ?? null, hashPassword(input.password),
       role, input.email_verified === false ? 0 : 1, input.phone_verified === false ? 0 : 1, input.avatar_url ?? null,
       input.agency ?? null, input.license_number ?? null, input.bio ?? null, input.website ?? null,
       input.certificate_no ?? null, input.certificate_issuer ?? null, input.certificate_url ?? null,
       input.total_sites ?? 0, input.active_sites ?? 0, input.completed_sales ?? 0, input.developing_sites ?? 0,
-      role === 'rs' ? 'pending' : null,
+      role === 'rs' ? 'pending' : null, input.logo_url ?? null, input.cover_url ?? null,
     );
   return findUserById(id);
 }

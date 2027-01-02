@@ -308,6 +308,25 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
               </div>
 
               <div className="space-y-4 border-t pt-5">
+                <div>
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">{t.rsMediaTitle}</h3>
+                  <p className="text-xs text-gray-500 mt-0.5">{t.rsMediaHint}</p>
+                </div>
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="logo">{t.rsLogoLabel}</Label>
+                    <Input id="logo" name="logo" type="file" accept="image/jpeg,image/png,image/webp" required className="bg-white" />
+                    <p className="mt-1 text-xs text-gray-500">{t.rsLogoRequired}</p>
+                  </div>
+                  <div>
+                    <Label htmlFor="cover">{t.rsCoverLabel}</Label>
+                    <Input id="cover" name="cover" type="file" accept="image/jpeg,image/png,image/webp" required className="bg-white" />
+                    <p className="mt-1 text-xs text-gray-500">{t.rsCoverRequired}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-4 border-t pt-5">
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">{t.licenseAndCertificate}</h3>
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div>

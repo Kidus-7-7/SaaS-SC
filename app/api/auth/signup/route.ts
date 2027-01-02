@@ -103,6 +103,7 @@ export async function POST(request: Request) {
     let rs: {
       agency: string; bio: string; license_number: string; certificate_no: string;
       certificate_issuer: string; certificate_url?: string; website: string | null;
+      logo_url?: string; cover_url?: string;
       total_sites: number; active_sites: number; completed_sales: number; developing_sites: number;
     } | null = null;
 
@@ -161,9 +162,33 @@ export async function POST(request: Request) {
         );
       }
 
+      // The company logo and cover photo show on the public RS profile.
+      const image = async (key: 'logo' | 'cover', label: string, current?: string) => {
+        if (!form) return { ok: true as const, url: current };
+        const file = form.get(key);
+        if (!(file instanceof File) || file.size === 0) {
+          return current
+            ? { ok: true as const, url: current }
+            : { ok: false as const, error: `Upload your company ${label}.` };
+        }
+        if (file.size > MAX_PHOTO_BYTES) {
+          return { ok: false as const, error: `The company ${label} is too big. Keep it under 4 MB.` };
+        }
+        const saved = await saveUpload(file, PHOTO_EXTS);
+        if (!saved) {
+          return { ok: false as const, error: `The company ${label} must be a JPG, PNG or WebP file.` };
+        }
+        return { ok: true as const, url: saved.url };
+      };
+      const logoImage = await image('logo', 'logo', existing?.logo_url ?? undefined);
+      if (!logoImage.ok) return NextResponse.json({ error: logoImage.error }, { status: 400 });
+      const coverImage = await image('cover', 'cover photo', existing?.cover_url ?? undefined);
+      if (!coverImage.ok) return NextResponse.json({ error: coverImage.error }, { status: 400 });
+
       rs = {
         agency, bio, license_number: license, certificate_no: certNo, certificate_issuer: issuer,
         certificate_url: certificateUrl, website: website.value,
+        logo_url: logoImage.url, cover_url: coverImage.url,
         total_sites: (total as any).value, active_sites: (active as any).value,
         completed_sales: (sales as any).value, developing_sites: (developing as any).value,
       };
