@@ -267,7 +267,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
                 <span className="w-full border-t" />
               </div>
               <div className="relative flex justify-center text-xs uppercase">
-                <span className="bg-white px-2 text-gray-500">or</span>
+                <span className="bg-white px-2 text-gray-500">{t.or || 'or'}</span>
               </div>
             </div>
           </div>
