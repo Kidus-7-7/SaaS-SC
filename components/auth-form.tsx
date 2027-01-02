@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Building2, Globe } from 'lucide-react';
@@ -9,6 +9,20 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useT } from '@/components/language-provider';
+
+declare global {
+  interface Window {
+    google?: {
+      accounts: {
+        id: {
+          initialize: (config: any) => void;
+          renderButton: (parent: HTMLElement, options: any) => void;
+          prompt: () => void;
+        };
+      };
+    };
+  }
+}
 
 export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
   const router = useRouter();
@@ -24,6 +38,70 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
   const [role, setRole] = useState('user');
   const isRs = mode === 'signup' && role === 'rs';
   const isAgent = mode === 'signup' && role === 'agent';
+  const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || '';
+  const googleButtonRef = useRef<HTMLDivElement | null>(null);
+
+  const handleGoogleCredential = async (credential: string) => {
+    setLoading(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/auth/google', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ credential }),
+      });
+      const json = await res.json();
+      setLoading(false);
+      if (!res.ok) {
+        setError(json.error || 'Google sign-in failed. Try again.');
+        return;
+      }
+      router.push('/dashboard');
+      router.refresh();
+    } catch {
+      setLoading(false);
+      setError('Google sign-in failed. Try again.');
+    }
+  };
+
+  useEffect(() => {
+    if (!googleClientId) return;
+    const init = () => {
+      if (!window.google || !googleButtonRef.current) return;
+      window.google.accounts.id.initialize({
+        client_id: googleClientId,
+        callback: (response: { credential?: string }) => {
+          if (response?.credential) handleGoogleCredential(response.credential);
+        },
+      });
+      window.google.accounts.id.renderButton(googleButtonRef.current, {
+        theme: 'outline',
+        size: 'large',
+        width: 320,
+        text: mode === 'login' ? 'signin_with' : 'signup_with',
+      });
+    };
+    if (window.google) {
+      init();
+      return;
+    }
+    const existing = document.querySelector('script[data-gsi="true"]') as HTMLScriptElement | null;
+    if (existing) {
+      existing.addEventListener('load', init);
+      return () => existing.removeEventListener('load', init);
+    }
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.dataset.gsi = 'true';
+    script.onload = init;
+    document.head.appendChild(script);
+    return () => {
+      // Keep the script; just remove nothing critical.
+    };
+  }, [googleClientId, mode]);
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -180,6 +258,20 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
         <p className="text-sm text-gray-600 mt-1">
           {mode === 'login' ? t.loginSubtitle : t.signupSubtitle}
         </p>
+
+        {googleClientId && (
+          <div className="mt-6 space-y-3">
+            <div ref={googleButtonRef} className="flex justify-center" />
+            <div className="relative">
+              <div className="absolute inset-0 flex items-center">
+                <span className="w-full border-t" />
+              </div>
+              <div className="relative flex justify-center text-xs uppercase">
+                <span className="bg-white px-2 text-gray-500">or</span>
+              </div>
+            </div>
+          </div>
+        )}
 
         <form onSubmit={submit} className="mt-6 space-y-5">
           {mode === 'signup' && (
