@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { cookies } from 'next/headers';
-import { BadgeCheck, Building2, MapPin } from 'lucide-react';
+import { BadgeCheck, Building2, Mail, MapPin, Phone } from 'lucide-react';
 import { listAgentsPaged } from '@/lib/db';
 import { getDictionary, isLang } from '@/lib/i18n';
 import { Button } from '@/components/ui/button';
@@ -105,6 +105,23 @@ export default async function AgentsPage({
                 <span className="flex items-center gap-1"><Building2 className="h-4 w-4" />{agent.listings} {t.activeListings}</span>
                 <span className="flex items-center gap-1"><MapPin className="h-4 w-4" />Addis Ababa</span>
               </div>
+
+              {(agent.phone || agent.email) && (
+                <div className="mt-3 space-y-1 text-sm text-gray-700">
+                  {agent.phone && (
+                    <a href={`tel:${agent.phone}`} className="flex items-center gap-1.5 hover:underline">
+                      <Phone className="h-4 w-4 shrink-0 text-gray-500" />
+                      <span className="break-all">{agent.phone}</span>
+                    </a>
+                  )}
+                  {agent.email && (
+                    <a href={`mailto:${agent.email}`} className="flex items-center gap-1.5 hover:underline">
+                      <Mail className="h-4 w-4 shrink-0 text-gray-500" />
+                      <span className="break-all">{agent.email}</span>
+                    </a>
+                  )}
+                </div>
+              )}
 
               <div className="mt-5">
                 <Link href={`/agents/${agent.id}`}>

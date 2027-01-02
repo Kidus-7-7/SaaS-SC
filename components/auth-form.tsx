@@ -23,6 +23,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
   const [pendingEmail, setPendingEmail] = useState('');
   const [role, setRole] = useState('user');
   const isRs = mode === 'signup' && role === 'rs';
+  const isAgent = mode === 'signup' && role === 'agent';
 
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -232,6 +233,26 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
               <p className="mt-1 text-xs text-gray-500">
                 {t.roleHint}
               </p>
+            </div>
+          )}
+          {isAgent && (
+            <div className="space-y-4 rounded-xl border bg-gray-50/80 p-5">
+              <div>
+                <h2 className="text-lg font-semibold">{t.agentPhotoSection}</h2>
+                <p className="text-xs text-gray-600 mt-0.5">{t.agentPhotoHint}</p>
+              </div>
+              <div>
+                <Label htmlFor="photo">{t.agentPhotoLabel}</Label>
+                <Input
+                  id="photo"
+                  name="photo"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  required
+                  className="bg-white"
+                />
+                <p className="mt-1 text-xs text-gray-500">{t.agentPhotoRequired}</p>
+              </div>
             </div>
           )}
           {isRs && (

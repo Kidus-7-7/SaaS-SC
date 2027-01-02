@@ -14,6 +14,7 @@ import {
 } from '@/lib/db';
 import { emailConfigured } from '@/lib/email';
 import { SavedSearchList } from '@/components/property/saved-search-list';
+import { AgentPhotoUpload } from '@/components/agent/photo-upload';
 import { Button } from '@/components/ui/button';
 import { ListingActions } from '@/components/property/listing-actions';
 import { PropertyCard } from '@/components/property-card';
@@ -61,6 +62,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <div className="rounded-md border border-green-200 bg-green-50 p-4 text-sm text-green-900">
           {t.submittedMsg}
         </div>
+      )}
+
+      {user.role === 'agent' && (
+        <section className="rounded-lg border p-5">
+          <h2 className="text-2xl font-bold mb-1">{t.agentPhotoTitle}</h2>
+          <p className="text-sm text-gray-600 mb-4">{t.agentPhotoSubtitle}</p>
+          <AgentPhotoUpload initialPhoto={user.avatar_url || ''} name={user.full_name} />
+        </section>
       )}
 
       <section className="grid sm:grid-cols-3 gap-4">

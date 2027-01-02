@@ -11,6 +11,8 @@ import { maintenanceForRequest, flagEnabled } from '@/lib/ops/settings';
 
 const CERT_EXTS = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
 const MAX_CERT_BYTES = 6 * 1024 * 1024;
+const PHOTO_EXTS = ['jpg', 'jpeg', 'png', 'webp'];
+const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 
 function count(value: unknown, label: string) {
   const text = String(value ?? '').trim();
@@ -67,6 +69,30 @@ export async function POST(request: Request) {
     const phoneOwner = findUserByPhone(phone);
     if (phoneOwner && phoneOwner.id !== existing?.id) {
       return NextResponse.json({ error: 'This phone number is already used by another account.' }, { status: 409 });
+    }
+
+    // An agent must upload a profile photo for the public agent profile.
+    const wantsAgent = field('role') === 'agent';
+    let avatarUrl: string | undefined;
+    if (wantsAgent) {
+      let photoUrl = existing?.role === 'agent' ? existing?.avatar_url ?? undefined : undefined;
+      if (form) {
+        const photo = form.get('photo');
+        if (photo instanceof File && photo.size > 0) {
+          if (photo.size > MAX_PHOTO_BYTES) {
+            return NextResponse.json({ error: 'The profile photo is too big. Keep it under 4 MB.' }, { status: 400 });
+          }
+          const saved = await saveUpload(photo, PHOTO_EXTS);
+          if (!saved) {
+            return NextResponse.json({ error: 'The profile photo must be a JPG, PNG or WebP file.' }, { status: 400 });
+          }
+          photoUrl = saved.url;
+        }
+      }
+      if (!photoUrl) {
+        return NextResponse.json({ error: 'Upload your profile photo.' }, { status: 400 });
+      }
+      avatarUrl = photoUrl;
     }
 
     // A Real Estate (RS) account must give its papers and its company figures.
@@ -146,9 +172,9 @@ export async function POST(request: Request) {
     // A sign up that stopped before the code was entered starts again here.
     let userId = existing?.id ?? '';
     if (existing) {
-      updateUserFields(existing.id, { phone, ...(rs ?? {}) });
+      updateUserFields(existing.id, { phone, ...(rs ?? {}), ...(wantsAgent ? { avatar_url: avatarUrl ?? null } : {}) });
     } else {
-      const role = wantsRs ? 'rs' : body.role === 'agent' ? 'agent' : 'user';
+      const role = wantsRs ? 'rs' : wantsAgent ? 'agent' : 'user';
       const user = createUser({
         email,
         full_name: fullName,
@@ -157,6 +183,7 @@ export async function POST(request: Request) {
         role,
         email_verified: false,
         phone_verified: false,
+        ...(wantsAgent ? { avatar_url: avatarUrl } : {}),
         ...(rs ?? {}),
       });
       if (!user) return NextResponse.json({ error: 'Could not create the account.' }, { status: 500 });
