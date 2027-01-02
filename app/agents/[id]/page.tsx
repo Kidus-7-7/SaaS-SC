@@ -56,9 +56,11 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
         )}
         <div>
           <h1 className="text-2xl font-bold">{agent.role === 'rs' ? agent.agency || agent.full_name : agent.full_name}</h1>
-          <p className="text-gray-600">
-            {agent.role === 'rs' ? `${t.contact} ${agent.full_name}` : agent.agency}
-          </p>
+          {agent.role === 'rs' ? (
+            <p className="text-gray-600">{`${t.contact} ${agent.full_name}`}</p>
+          ) : agent.agency ? (
+            <p className="text-gray-600">{agent.agency}</p>
+          ) : null}
           <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-gray-700">
             <Stars rating={agent.rating} />
             {agent.review_count > 0
@@ -76,12 +78,12 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
                 </p>
               )}
             </div>
-          ) : (
+          ) : agent.license_number ? (
             <p className="text-sm text-green-700 flex items-center gap-1 mt-1">
               <BadgeCheck className="h-4 w-4" /> {t.verifiedAgentLicense} {agent.license_number}
             </p>
-          )}
-          <p className="mt-3 text-gray-700 max-w-2xl">{agent.bio}</p>
+          ) : null}
+          {agent.bio && <p className="mt-3 text-gray-700 max-w-2xl">{agent.bio}</p>}
           <div className="mt-4 flex flex-wrap gap-4 text-sm text-gray-600">
             {agent.email && <a href={`mailto:${agent.email}`} className="flex items-center gap-1 hover:underline"><Mail className="h-4 w-4" />{agent.email}</a>}
             {agent.phone && <a href={`tel:${agent.phone}`} className="flex items-center gap-1 hover:underline"><Phone className="h-4 w-4" />{agent.phone}</a>}
@@ -139,7 +141,15 @@ export default async function AgentPage({ params }: { params: Promise<{ id: stri
               <Link href="/login" className="mt-3 inline-block text-sm font-medium underline">{t.loginToWriteReview}</Link>
             </div>
           ) : user.id === agent.id ? (
-            <div className="rounded-lg border p-5 text-sm text-gray-600">{t.thisIsYourProfile}</div>
+            <div className="rounded-lg border p-5 text-sm text-gray-600">
+              {t.thisIsYourProfile}{' '}
+              <Link
+                href={agent.role === 'rs' ? '/dashboard/rs' : '/dashboard'}
+                className="font-medium underline text-gray-900"
+              >
+                {t.editProfile}
+              </Link>
+            </div>
           ) : (
             <ReviewForm agentId={agent.id} agentName={agent.full_name.split(' ')[0]} />
           )}

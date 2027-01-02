@@ -147,6 +147,8 @@ export type SessionUser = {
   role: 'user' | 'agent' | 'rs' | 'admin';
   phone?: string | null;
   agency?: string | null;
+  license_number?: string | null;
+  bio?: string | null;
   avatar_url?: string | null;
   /** Real Estate (RS) accounts: pending, approved or rejected by an admin. */
   rs_status?: string | null;

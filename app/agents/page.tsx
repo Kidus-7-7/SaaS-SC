@@ -86,7 +86,11 @@ export default async function AgentsPage({
                 )}
                 <div>
                   <h2 className="font-semibold">{isRs ? agent.agency || agent.full_name : agent.full_name}</h2>
-                  <p className="text-sm text-gray-600">{isRs ? `${t.contact} ${agent.full_name}` : agent.agency}</p>
+                  {isRs ? (
+                    <p className="text-sm text-gray-600">{`${t.contact} ${agent.full_name}`}</p>
+                  ) : agent.agency ? (
+                    <p className="text-sm text-gray-600">{agent.agency}</p>
+                  ) : null}
                   <p className="text-xs text-green-700 flex items-center gap-1 mt-1">
                     <BadgeCheck className="h-3 w-3" /> {isRs ? t.rsCompany : t.verifiedAgent}
                   </p>
@@ -99,7 +103,7 @@ export default async function AgentsPage({
                 </div>
               </div>
 
-              <p className="text-sm text-gray-600 mt-4 line-clamp-3">{agent.bio}</p>
+              {agent.bio && <p className="text-sm text-gray-600 mt-4 line-clamp-3">{agent.bio}</p>}
 
               <div className="mt-3 flex items-center gap-4 text-sm text-gray-600">
                 <span className="flex items-center gap-1"><Building2 className="h-4 w-4" />{agent.listings} {t.activeListings}</span>

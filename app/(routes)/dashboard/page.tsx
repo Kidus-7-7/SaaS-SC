@@ -15,6 +15,7 @@ import {
 import { emailConfigured } from '@/lib/email';
 import { SavedSearchList } from '@/components/property/saved-search-list';
 import { AgentPhotoUpload } from '@/components/agent/photo-upload';
+import { AgentProfileForm } from '@/components/agent/profile-form';
 import { Button } from '@/components/ui/button';
 import { ListingActions } from '@/components/property/listing-actions';
 import { PropertyCard } from '@/components/property-card';
@@ -69,6 +70,29 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           <h2 className="text-2xl font-bold mb-1">{t.agentPhotoTitle}</h2>
           <p className="text-sm text-gray-600 mb-4">{t.agentPhotoSubtitle}</p>
           <AgentPhotoUpload initialPhoto={user.avatar_url || ''} name={user.full_name} />
+        </section>
+      )}
+
+      {user.role === 'agent' && (
+        <section className="rounded-lg border p-5">
+          <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
+            <div>
+              <h2 className="text-2xl font-bold mb-1">{t.agentProfileTitle}</h2>
+              <p className="text-sm text-gray-600">{t.agentProfileSubtitle}</p>
+            </div>
+            <Link href={`/agents/${user.id}`} className="text-sm font-medium underline shrink-0">
+              {t.agentPublicProfile}
+            </Link>
+          </div>
+          <AgentProfileForm
+            initial={{
+              full_name: user.full_name || '',
+              phone: user.phone || '',
+              agency: user.agency || '',
+              license_number: user.license_number || '',
+              bio: user.bio || '',
+            }}
+          />
         </section>
       )}
 
