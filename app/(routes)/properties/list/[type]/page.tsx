@@ -79,7 +79,7 @@ export default async function ListPage({
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
         <aside className="lg:col-span-1">
-          <form method="get" className="rounded-2xl border border-black/5 bg-white p-5 space-y-4 shadow-card lg:sticky lg:top-24">
+          <form method="get" className="rounded-2xl border border-black/5 bg-white p-5 space-y-4 shadow-card">
             <div>
               <Label htmlFor="q">{t.keyword}</Label>
               <Input id="q" name="q" defaultValue={sp.q || ''} placeholder={t.keywordPlaceholder} />
