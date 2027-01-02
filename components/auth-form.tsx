@@ -388,6 +388,12 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
           </Button>
         </form>
 
+        {mode === 'login' && (
+          <p className="text-sm text-gray-600 mt-4 text-center">
+            <Link href="/forgot-password" className="font-medium underline">{t.forgotPassword}</Link>
+          </p>
+        )}
+
         <p className="text-sm text-gray-600 mt-5 text-center">
           {mode === 'login' ? (
             <>{t.newHere} <Link href="/signup" className="font-medium underline">{t.createAccount}</Link></>

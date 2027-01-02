@@ -1782,6 +1782,10 @@ export function updateUserFields(userId: string, fields: Record<string, string |
     .run(...keys.map((key) => fields[key]), userId);
 }
 
+export function updateUserPassword(userId: string, password: string) {
+  getDb().prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), userId);
+}
+
 export function markEmailVerified(userId: string) {
   getDb().prepare('UPDATE users SET email_verified = 1 WHERE id = ?').run(userId);
 }

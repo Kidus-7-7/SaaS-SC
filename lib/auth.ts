@@ -6,6 +6,7 @@ import { cookies } from 'next/headers';
 import { DATA_DIR, findUserById, findUserByEmail, verifyPassword, saveEmailCode, savePhoneCode, createSession, sessionIsActive, touchSession, revokeSession, getAppSetting } from '@/lib/db';
 import { sendEmail } from '@/lib/email';
 import { sendSms, smsConfigured } from '@/lib/sms';
+import { normalizePhone } from '@/lib/utils/phone';
 
 const COOKIE = 'ab_session';
 const SECRET = process.env.AUTH_SECRET || 'addis-balebet-dev-secret-change-me';
@@ -183,6 +184,22 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
 export function canPublishAds(user: { role?: string; rs_status?: string | null } | null | undefined) {
   if (user?.role === 'admin') return true;
   return user?.role === 'rs' && user.rs_status === 'approved';
+}
+
+/** Read the phone number or email a person typed for a password reset. */
+export function identifyContact(input: unknown): { ok: true; kind: 'phone' | 'email'; value: string } | { ok: false; error: string } {
+  const raw = String(input ?? '').trim();
+  if (!raw) return { ok: false, error: 'Enter your mobile number or email.' };
+  if (raw.includes('@')) {
+    const email = raw.toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: 'Enter a valid email address.' };
+    return { ok: true, kind: 'email', value: email };
+  }
+  const phone = normalizePhone(raw);
+  if (!phone) {
+    return { ok: false, error: 'Enter an Ethiopian mobile number, for example 0911 234 567, or your email.' };
+  }
+  return { ok: true, kind: 'phone', value: phone };
 }
 
 export function assertLogin(email: string, password: string) {
