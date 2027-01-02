@@ -36,3 +36,21 @@ export function adSlotPrice(value?: string | null) {
 export function adTypeLabel(value?: string | null): string {
   return AD_TYPES.find((type) => type.value === value)?.label || value || 'Not set';
 }
+
+/**
+ * Clean the website link of an ad. The link is required.
+ * "example.com" becomes "https://example.com". Only http and https links are allowed.
+ */
+export function normalizeAdLink(input: unknown): { ok: true; value: string } | { ok: false } {
+  const text = String(input ?? '').trim();
+  if (!text || text.length > 500) return { ok: false };
+  const withScheme = /^https?:\/\//i.test(text) ? text : `https://${text}`;
+  try {
+    const url = new URL(withScheme);
+    if (!/^https?:$/.test(url.protocol)) return { ok: false };
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(url.hostname)) return { ok: false };
+    return { ok: true, value: url.toString() };
+  } catch {
+    return { ok: false };
+  }
+}

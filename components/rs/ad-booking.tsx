@@ -134,8 +134,9 @@ export function RsAdBookingForm({ advertiser, paymentReady }: { advertiser: stri
       </div>
       <div className="grid sm:grid-cols-2 gap-4">
         <div>
-          <Label htmlFor="rs_ad_link">{t.linkOptional}</Label>
-          <Input id="rs_ad_link" name="link_url" placeholder="https://..." />
+          <Label htmlFor="rs_ad_link">{t.websiteLink}</Label>
+          <Input id="rs_ad_link" name="link_url" type="text" inputMode="url" required placeholder={t.websitePlaceholder} />
+          <p className="mt-1 text-xs text-gray-600">{t.websiteHint}</p>
         </div>
         <div>
           <Label htmlFor="rs_ad_image">{t.adPicture} {adType === 'banner' ? '' : t.optional}</Label>

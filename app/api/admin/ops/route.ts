@@ -13,7 +13,8 @@ import { applyLogRetention } from '@/lib/ops/logs';
 import { rateLimit } from '@/lib/ops/rate-limit';
 import {
   getMaintenanceState, saveMaintenanceState, getFeatureFlags, saveFeatureFlags, getLogRetention,
-  saveLogRetention, cleanIpList, bumpSessionEpoch, FEATURE_FLAG_KEYS, type FeatureFlagKey, type FeatureFlags,
+  saveLogRetention, getBackupSchedule, saveBackupSchedule, cleanIpList, bumpSessionEpoch,
+  FEATURE_FLAG_KEYS, type FeatureFlagKey, type FeatureFlags,
 } from '@/lib/ops/settings';
 
 export const dynamic = 'force-dynamic';
@@ -51,6 +52,7 @@ export async function GET(request: Request) {
       latestAny: backups[0] || null,
       latestAutomatic: backups.find((b) => b.kind === 'automatic') || null,
     },
+    backupSchedule: getBackupSchedule(),
     diagnostics: {
       tables: tableRowCounts(),
       db: databaseStats(),
@@ -153,6 +155,26 @@ export async function POST(request: Request) {
         audit(user, 'backup', result.ok ? 'Started a manual database backup' : 'Tried a manual database backup (failed)', `Result: ${result.ok ? `completed (${result.backup?.size_bytes || 0} bytes, ${result.backup?.filename || 'backup file'})` : `failed - ${result.error || 'unknown'}`}${reason ? `. Reason: ${reason}` : ''}`, result.ok ? 'info' : 'error');
         if (!result.ok) return NextResponse.json({ error: result.error || 'Backup failed.' }, { status: 500 });
         return NextResponse.json({ ok: true, backup: result.backup });
+      }
+
+      case 'save_backup_schedule': {
+        const hour = Number(body.hour);
+        const minute = Number(body.minute);
+        if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
+          return NextResponse.json({ error: 'Enter a backup hour between 0 and 23.' }, { status: 400 });
+        }
+        if (!Number.isInteger(minute) || minute < 0 || minute > 59) {
+          return NextResponse.json({ error: 'Enter a backup minute between 0 and 59.' }, { status: 400 });
+        }
+        const enabled = body.enabled !== false;
+        saveBackupSchedule({ enabled, hour, minute });
+        const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+        audit(
+          user, 'backup_schedule',
+          enabled ? `Changed the automatic backup time to ${time} (Addis Ababa time)` : 'Turned off automatic daily backups',
+          `Result: automatic backup ${enabled ? `runs every day at ${time} Addis Ababa time` : 'is OFF'}${reason ? `. Reason: ${reason}` : ''}`,
+        );
+        return NextResponse.json({ ok: true, backupSchedule: getBackupSchedule() });
       }
 
       case 'save_log_retention': {

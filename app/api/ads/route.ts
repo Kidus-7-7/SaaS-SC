@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser, canPublishAds } from '@/lib/auth';
 import { createAd } from '@/lib/db';
-import { AD_TYPE_VALUES, AD_SLOT_VALUES, adSlotPrice } from '@/lib/utils/ads';
+import { AD_TYPE_VALUES, AD_SLOT_VALUES, adSlotPrice, normalizeAdLink } from '@/lib/utils/ads';
 import { logActivity } from '@/lib/activity';
 import { maintenanceForRequest, flagEnabled } from '@/lib/ops/settings';
 
@@ -43,6 +43,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'A banner image ad needs an image link.' }, { status: 400 });
   }
 
+  const link = normalizeAdLink(body.link_url);
+  if (!link.ok) {
+    return NextResponse.json({ error: 'Enter your business website link, for example https://www.yourcompany.com.' }, { status: 400 });
+  }
+
   const slot = AD_SLOT_VALUES.includes(String(body.slot)) ? String(body.slot) : 'sidebar';
 
   const adId = createAd({
@@ -50,7 +55,7 @@ export async function POST(request: Request) {
     title,
     body: String(body.body || ''),
     image_url: imageUrl,
-    link_url: String(body.link_url || '').trim() || undefined,
+    link_url: link.value,
     slot,
     ad_type: adType,
     // The price comes from the slot on the server, not from the browser.

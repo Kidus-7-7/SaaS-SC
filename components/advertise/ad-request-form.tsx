@@ -131,8 +131,9 @@ export function AdRequestForm({
           </select>
         </div>
         <div>
-          <Label htmlFor="link_url">{t.linkOptional}</Label>
-          <Input id="link_url" name="link_url" placeholder="https://..." />
+          <Label htmlFor="link_url">{t.websiteLink}</Label>
+          <Input id="link_url" name="link_url" type="text" inputMode="url" required placeholder={t.websitePlaceholder} />
+          <p className="mt-1 text-xs text-gray-600">{t.websiteHint}</p>
         </div>
       </div>
       <AdQueueInfo slot={slot} />

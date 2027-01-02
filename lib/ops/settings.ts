@@ -19,6 +19,13 @@ export type LogRetention = {
   archiveBeforeDelete: boolean;
 };
 
+/** Daily automatic database backup time, in Addis Ababa time (UTC+3). */
+export type BackupSchedule = {
+  enabled: boolean;
+  hour: number;
+  minute: number;
+};
+
 export const FEATURE_FLAG_KEYS: FeatureFlagKey[] = ['rs_signup', 'ad_submissions', 'listing_uploads', 'outgoing_emails'];
 
 const DEFAULT_MAINTENANCE: MaintenanceState = {
@@ -38,6 +45,7 @@ const DEFAULT_FLAGS: FeatureFlags = {
 };
 
 const DEFAULT_RETENTION: LogRetention = { days: 180, archiveBeforeDelete: true };
+const DEFAULT_BACKUP_SCHEDULE: BackupSchedule = { enabled: true, hour: 3, minute: 0 };
 
 function readJson<T>(key: string): Partial<T> | null {
   const raw = getAppSetting(key);
@@ -130,6 +138,27 @@ export function saveLogRetention(input: LogRetention) {
     days: Number.isFinite(days) ? Math.min(Math.max(Math.round(days), 1), 3650) : DEFAULT_RETENTION.days,
     archiveBeforeDelete: input.archiveBeforeDelete !== false,
   }));
+}
+
+export function getBackupSchedule(): BackupSchedule {
+  const saved = readJson<BackupSchedule>('backup_schedule');
+  if (!saved) return { ...DEFAULT_BACKUP_SCHEDULE };
+  const hour = Number(saved.hour);
+  const minute = Number(saved.minute);
+  return {
+    enabled: saved.enabled !== false,
+    hour: Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : DEFAULT_BACKUP_SCHEDULE.hour,
+    minute: Number.isInteger(minute) && minute >= 0 && minute <= 59 ? minute : DEFAULT_BACKUP_SCHEDULE.minute,
+  };
+}
+
+export function saveBackupSchedule(input: BackupSchedule) {
+  const hour = Number(input.hour);
+  const minute = Number(input.minute);
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23 || !Number.isInteger(minute) || minute < 0 || minute > 59) {
+    throw new Error('Enter a backup time between 00:00 and 23:59.');
+  }
+  setAppSetting('backup_schedule', JSON.stringify({ enabled: input.enabled !== false, hour, minute }));
 }
 
 export function sessionEpochValue(): number {

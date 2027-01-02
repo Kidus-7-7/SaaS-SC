@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DATA_DIR, getDb, insertBackup, listBackups, getBackup, pruneAutomaticBackups } from '@/lib/db';
 import { logServer } from '@/lib/activity';
+import { getBackupSchedule } from '@/lib/ops/settings';
 
 /** Database snapshots on the data disk. Snapshots are only downloaded by a Super Admin. */
 
@@ -59,12 +60,30 @@ export function createBackupFile(input: { kind: 'manual' | 'automatic'; note?: s
   }
 }
 
-/** Create an automatic backup when the last automatic one is older than a day. */
-export function maybeRunAutomaticBackup(): boolean {
+const ADDIS_OFFSET_MS = 3 * 60 * 60 * 1000;
+
+/**
+ * The UTC timestamp of today's backup time, from the daily schedule set by a Super Admin.
+ * The time is in Addis Ababa time (UTC+3, no daylight saving). Null when the schedule is off.
+ */
+export function todaysBackupRunAt(now = Date.now()): number | null {
+  const schedule = getBackupSchedule();
+  if (!schedule.enabled) return null;
+  const local = new Date(now + ADDIS_OFFSET_MS);
+  const midnightUtc = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), 0, 0, 0);
+  return midnightUtc + schedule.hour * 60 * 60 * 1000 + schedule.minute * 60 * 1000 - ADDIS_OFFSET_MS;
+}
+
+/** Create an automatic backup when today's backup time has passed and no automatic backup ran since. */
+export function maybeRunAutomaticBackup(now = Date.now()): boolean {
+  const runAt = todaysBackupRunAt(now);
+  if (runAt === null || now < runAt) return false;
   const recent = listBackups(50).find((b) => b.kind === 'automatic' && b.status === 'completed');
   const last = recent ? sqlTime(recent.created_at) : 0;
-  if (last && Date.now() - last < 24 * 60 * 60 * 1000) return false;
-  const result = createBackupFile({ kind: 'automatic', note: 'Scheduled automatic backup' });
+  if (last >= runAt) return false;
+  const schedule = getBackupSchedule();
+  const time = `${String(schedule.hour).padStart(2, '0')}:${String(schedule.minute).padStart(2, '0')}`;
+  const result = createBackupFile({ kind: 'automatic', note: `Scheduled automatic backup (${time} Addis Ababa time)` });
   if (result.ok) {
     logServer({ action: 'backup', summary: `Automatic backup finished (${result.backup?.size_bytes || 0} bytes)` });
   }

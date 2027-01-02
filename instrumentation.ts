@@ -31,11 +31,12 @@ export async function register() {
     // A log write must not stop the server from starting.
   }
 
-  // Operations Center background work (live server): daily automatic backup,
-  // ad expiry check and log retention. Each task is logged and never stops the server.
+  // Operations Center background work (live server): automatic backup at the
+  // admin-set time, ad expiry check and log retention. The check runs every
+  // 5 minutes so the backup starts close to the time set in the Operations Center.
   if (process.env.NODE_ENV === 'production' && process.env.IN_PROCESS_OPS !== 'off') {
     const opsFirstDelay = Number(process.env.OPS_FIRST_DELAY_MS || 5 * 60 * 1000);
-    const opsInterval = Number(process.env.OPS_INTERVAL_MS || 60 * 60 * 1000);
+    const opsInterval = Number(process.env.OPS_INTERVAL_MS || 5 * 60 * 1000);
     let opsBusy = false;
     const opsTick = async () => {
       if (opsBusy) return;

@@ -294,6 +294,7 @@ export type PendingAdRow = {
   price?: number | null;
   owner_role?: string | null;
   paid_count?: number | null;
+  link_url?: string | null;
   status?: string | null;
 };
 
@@ -362,6 +363,12 @@ export function PendingAdsPanel({ ads }: { ads: PendingAdRow[] }) {
                   {ad.owner_role === 'rs' && (
                     <p className={`text-xs mt-1 font-medium ${needsPayment ? 'text-amber-700' : 'text-green-700'}`}>
                       {needsPayment ? t.notPaidYet : t.paidByRs}
+                    </p>
+                  )}
+                  {ad.link_url && (
+                    <p className="text-xs text-gray-600 mt-1 break-all">
+                      {t.websiteLabel}:{' '}
+                      <a href={String(ad.link_url)} target="_blank" rel="noopener noreferrer" className="underline">{String(ad.link_url)}</a>
                     </p>
                   )}
                 </div>

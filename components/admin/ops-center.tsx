@@ -30,6 +30,7 @@ type Overview = {
   caches: CacheStat[];
   jobs: { counts: Record<string, number>; items: Job[] };
   backups: { items: Backup[]; latestAny: Backup | null; latestAutomatic: Backup | null };
+  backupSchedule: { enabled: boolean; hour: number; minute: number };
   diagnostics: {
     tables: { table: string; rows: number }[];
     db: { dbBytes: number; walBytes: number; pageCount: number; pageSize: number; freelistPages: number; journalMode: string; connections: number; driver: string };
@@ -112,6 +113,8 @@ export function OpsCenter({ t }: { t: OpsText }) {
   const [phrase, setPhrase] = useState('');
   const [jobFilter, setJobFilter] = useState<'all' | 'failed'>('all');
   const [backupNote, setBackupNote] = useState('');
+  const [backupEnabled, setBackupEnabled] = useState(true);
+  const [backupTime, setBackupTime] = useState('03:00');
   const [adminName, setAdminName] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
@@ -127,6 +130,7 @@ export function OpsCenter({ t }: { t: OpsText }) {
   const [logsError, setLogsError] = useState('');
   const formInit = useRef(false);
   const retentionInit = useRef(false);
+  const backupInit = useRef(false);
 
   const loadOverview = useCallback(async () => {
     try {
@@ -164,6 +168,14 @@ export function OpsCenter({ t }: { t: OpsText }) {
       retentionInit.current = true;
       setRetentionDays(String(data.retention.days));
       setRetentionArchive(data.retention.archiveBeforeDelete);
+    }
+  }, [data]);
+
+  useEffect(() => {
+    if (data && !backupInit.current && data.backupSchedule) {
+      backupInit.current = true;
+      setBackupEnabled(data.backupSchedule.enabled !== false);
+      setBackupTime(`${String(data.backupSchedule.hour).padStart(2, '0')}:${String(data.backupSchedule.minute).padStart(2, '0')}`);
     }
   }, [data]);
 
@@ -543,6 +555,45 @@ export function OpsCenter({ t }: { t: OpsText }) {
                       {fmtTime(data.backups.latestAny.created_at)} · {fmtBytes(Number(data.backups.latestAny.size_bytes))} · {data.backups.latestAny.status === 'completed' ? t.backupCompleted : t.backupFailed}
                     </p>
                   ) : <p className="mt-1 text-gray-600">{t.noBackupYet}</p>}
+                </div>
+              </div>
+              <div className="rounded-md border bg-gray-50 p-3">
+                <p className="font-semibold text-sm">{t.backupSchedule}</p>
+                <p className="mt-0.5 text-xs text-gray-600">{t.backupScheduleHint}</p>
+                <div className="mt-2 flex flex-wrap items-end gap-3">
+                  <label className="block text-sm">
+                    <span className="font-medium">{t.backupTimeLabel}</span>
+                    <input
+                      type="time"
+                      value={backupTime}
+                      onChange={(e) => setBackupTime(e.target.value)}
+                      className="mt-1 block rounded-md border bg-white px-3 py-2 text-sm"
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 pb-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4"
+                      checked={backupEnabled}
+                      onChange={(e) => setBackupEnabled(e.target.checked)}
+                    />
+                    {t.backupScheduleEnabled}
+                  </label>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      const [h, m] = backupTime.split(':').map(Number);
+                      await runAction(
+                        'save_backup_schedule',
+                        { hour: h, minute: m, enabled: backupEnabled },
+                        { successText: t.backupScheduleSaved },
+                      );
+                    }}
+                    className="rounded-md border bg-white px-3 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    {t.saveBackupSchedule}
+                  </button>
                 </div>
               </div>
               <div className="flex flex-wrap items-end gap-2">

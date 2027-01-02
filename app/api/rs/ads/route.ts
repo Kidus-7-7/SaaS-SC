@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser, canPublishAds } from '@/lib/auth';
 import { createAd, createPendingAdPayment, markPaymentFailed } from '@/lib/db';
-import { AD_TYPE_VALUES, AD_SLOT_VALUES, AD_SHOWN_DAYS, adSlotPrice, adSlotLabel, adTypeLabel } from '@/lib/utils/ads';
+import { AD_TYPE_VALUES, AD_SLOT_VALUES, AD_SHOWN_DAYS, adSlotPrice, adSlotLabel, adTypeLabel, normalizeAdLink } from '@/lib/utils/ads';
 import { chapaConfigured, initializePayment } from '@/lib/chapa';
 import { logActivity, logServer } from '@/lib/activity';
 import { maintenanceForRequest, flagEnabled } from '@/lib/ops/settings';
@@ -49,6 +49,10 @@ export async function POST(request: Request) {
   if (imageUrl && !/^(\/uploads\/|https?:\/\/)/i.test(imageUrl)) {
     return NextResponse.json({ error: 'The ad picture must be an uploaded picture or a full https image link.' }, { status: 400 });
   }
+  const link = normalizeAdLink(body.link_url);
+  if (!link.ok) {
+    return NextResponse.json({ error: 'Enter your business website link, for example https://www.yourcompany.com.' }, { status: 400 });
+  }
   if (!chapaConfigured()) {
     logServer({ level: 'warn', action: 'payment', summary: 'RS ad booking stopped: online payment is not set up yet', detail: `${advertiser} — ${title}`, actor: user });
     return NextResponse.json(
@@ -63,7 +67,7 @@ export async function POST(request: Request) {
     title,
     body: String(body.body || ''),
     image_url: imageUrl,
-    link_url: String(body.link_url || '').trim() || undefined,
+    link_url: link.value,
     slot,
     ad_type: adType,
     price,
